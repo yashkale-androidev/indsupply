@@ -81,14 +81,17 @@ function buildOrder(db, { userId, lines, address, paymentMethod, billingType = '
     id: `o-${seq}`, number: `IS-${createdAt.getFullYear()}-${String(seq).padStart(6, '0')}`, userId,
     createdAt: iso(createdAt), status, paymentMethod, paymentStatus: paid ? 'PAID' : 'PENDING',
     transactionId: paid ? `mock_txn_${seq}` : null, items, address, billingType, gstin, gstLegalName, deliveryType, summary: summarize(items), timeline,
+    agentId: null, agentName: '', dispatchedAt: null, deliveredAt: null, cash: null,
   };
 }
 
 function seed() {
   const db = {
-    seq: 120, products: PRODUCTS, categories: CATEGORIES, carts: {}, orders: [],
+    seq: 120, products: structuredClone(PRODUCTS), categories: structuredClone(CATEGORIES), carts: {}, orders: [], cashHandovers: [],
     users: [
       { id: 'u-admin', role: 'ADMIN', name: 'Store Admin', company: 'IndSupply', mobile: '9000000000', email: 'admin@indsupply.in', password: 'admin123', address: ADDRESS, createdAt: iso(Date.now() - 90 * 86400000) },
+      { id: 'u-agent1', role: 'AGENT', name: 'Sunil Pawar', company: '', mobile: '9011111111', email: 'sunil@indsupply.in', password: 'agent123', active: true, vehicle: 'MH 20 AB 1234', address: ADDRESS, createdAt: iso(Date.now() - 50 * 86400000) },
+      { id: 'u-agent2', role: 'AGENT', name: 'Imran Shaikh', company: '', mobile: '9022222222', email: 'imran@indsupply.in', password: 'agent123', active: true, vehicle: 'MH 20 CD 5678', address: ADDRESS, createdAt: iso(Date.now() - 40 * 86400000) },
       { id: 'u-demo', role: 'CUSTOMER', name: 'Rajesh Kumar', company: 'Kumar Fabricators Pvt. Ltd.', mobile: '9876543210', email: 'demo@indsupply.in', password: 'demo123', address: ADDRESS, createdAt: iso(Date.now() - 60 * 86400000) },
     ],
   };
@@ -98,10 +101,36 @@ function seed() {
     const lines = [{ product: pick(i), qty: pick(i).moq * (1 + (i % 3)) }, { product: pick(i + 7), qty: pick(i + 7).moq }];
     db.orders.push(buildOrder(db, { userId: 'u-demo', lines, address: ADDRESS, paymentMethod: i % 2 ? 'COD' : 'UPI_ONLINE', createdAt: new Date(Date.now() - (i * 1.4 + 0.2) * 86400000), status, paid: status === 'DELIVERED' }));
   });
+  // Delivery-side demo data (appended, so the customer-facing seed orders above are unchanged).
+  const [a1, a2] = db.users.filter((u) => u.role === 'AGENT');
+  const give = (o, a, at) => { o.agentId = a.id; o.agentName = a.name; o.dispatchedAt = at; };
+  db.orders.forEach((o, i) => {
+    if (o.status === 'OUT_FOR_DELIVERY') give(o, a1, o.timeline.at(-1).at);
+    if (o.status === 'DELIVERED') {
+      give(o, i % 2 ? a1 : a2, o.timeline.at(-2).at); o.deliveredAt = o.timeline.at(-1).at;
+      if (o.paymentMethod === 'COD') o.cash = { amount: o.summary.total, by: o.agentId, byName: o.agentName, at: o.deliveredAt, mode: 'CASH', settled: i > 7, settledAt: i > 7 ? o.deliveredAt : null };
+    }
+  });
+  const extra = [['PACKED', 4, 'COD'], ['PACKED', 10, 'UPI_ONLINE'], ['OUT_FOR_DELIVERY', 15, 'COD']];
+  extra.forEach(([status, k, paymentMethod], n) => {
+    const lines = [{ product: pick(k), qty: pick(k).moq * 2 }, { product: pick(k + 3), qty: pick(k + 3).moq }];
+    const o = buildOrder(db, { userId: 'u-demo', lines, address: ADDRESS, paymentMethod, createdAt: new Date(Date.now() - (0.3 + n * 0.1) * 86400000), status, paid: paymentMethod !== 'COD' });
+    if (status === 'OUT_FOR_DELIVERY') give(o, a1, o.timeline.at(-1).at);
+    db.orders.push(o);
+  });
   return db;
 }
 
-let db = (() => { try { const s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch { /* no storage */ } return seed(); })();
+/** Adds fields introduced after a browser already stored an older copy of the demo database. */
+function migrate(d) {
+  d.cashHandovers ||= [];
+  if (!d.users.some((u) => u.role === 'AGENT')) d.users.push(...seed().users.filter((u) => u.role === 'AGENT'));
+  return d;
+}
+const readStore = () => { try { const s = localStorage.getItem(KEY); if (s) return migrate(JSON.parse(s)); } catch { /* no storage */ } return null; };
+let db = readStore() || seed();
+/** Several tabs share one database (storefront + staff portal), so re-read it before every request. */
+const refresh = () => { const fresh = readStore(); if (fresh) db = fresh; };
 /** Test helper: restore the seed data. */
 export const resetMockDb = () => { db = seed(); try { localStorage.removeItem(KEY); } catch { /* no storage */ } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* no storage */ } };
@@ -151,7 +180,7 @@ route('POST', '/auth/register', ({ body: b }) => {
 });
 route('POST', '/auth/login', ({ body: b }) => {
   const u = findUser(b.identifier);
-  if (!u || u.password !== b.password) fail(401, 'Mobile/email or password is incorrect.');
+  if (!u || u.password !== b.password || u.role === 'AGENT') fail(401, 'Mobile/email or password is incorrect.');
   return session(u);
 });
 route('POST', '/auth/otp/request', ({ body: b }) => {
@@ -160,7 +189,7 @@ route('POST', '/auth/otp/request', ({ body: b }) => {
 });
 route('POST', '/auth/otp/verify', ({ body: b }) => {
   const u = findUser(b.identifier);
-  if (!u || b.otp !== '123456') fail(401, 'The OTP is incorrect or expired.');
+  if (!u || u.role === 'AGENT' || b.otp !== '123456') fail(401, 'The OTP is incorrect or expired.');
   return session(u);
 });
 route('POST', '/auth/forgot-password', () => ({ sent: true }));
@@ -334,7 +363,166 @@ route('PATCH', '/admin/orders/([^/]+)/status', (c) => {
 });
 route('GET', '/admin/customers', (c) => { needAdmin(c); return db.users.filter((u) => u.role === 'CUSTOMER').map((u) => ({ ...publicUser(u), orderCount: db.orders.filter((o) => o.userId === u.id).length })); });
 
+// ---- staff portal: admin + delivery agents (served by src/staff, separate from the storefront)
+const needStaff = (c) => { needUser(c); if (!['ADMIN', 'AGENT'].includes(c.user.role)) fail(403, 'Staff access only.'); };
+const nowIso = () => iso(new Date());
+const stamp = (o, status, by) => o.timeline.push({ status, at: nowIso(), ...(by ? { by: by.name } : {}) });
+const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
+const findOrder = (id) => db.orders.find((x) => x.id === id) || fail(404, 'Order not found.');
+const withCustomer = (o) => ({ ...o, customer: publicUser(db.users.find((u) => u.id === o.userId) || {}) });
+const restock = (o) => o.items.forEach((i) => { const p = db.products.find((x) => x.id === i.productId); if (p) p.stock += i.qty; });
+/** Agents may only touch orders assigned to them; the admin may touch any order. */
+const handler = (c, id) => { needStaff(c); const o = findOrder(id); if (c.user.role === 'AGENT' && o.agentId !== c.user.id) fail(404, 'Order not found.'); return o; };
+const takeCash = (o, by) => {
+  const admin = by.role === 'ADMIN', at = nowIso();
+  o.cash = { amount: o.summary.total, by: by.id, byName: by.name, at, mode: 'CASH', settled: admin, settledAt: admin ? at : null };
+  o.paymentStatus = 'PAID'; o.transactionId = `CASH-${o.number}`;
+};
+const unsettled = (agentId) => db.orders.filter((o) => o.cash && !o.cash.settled && (!agentId || o.cash.by === agentId) && db.users.find((u) => u.id === o.cash.by)?.role === 'AGENT');
+
+route('POST', '/staff/auth/login', ({ body: b }) => {
+  const role = b.role === 'AGENT' ? 'AGENT' : 'ADMIN', u = findUser(b.identifier);
+  if (!u || u.password !== b.password || u.role !== role) fail(401, role === 'AGENT' ? 'Mobile number or password is incorrect.' : 'Email or password is incorrect.');
+  if (u.active === false) fail(403, 'This account is deactivated. Please contact the admin.');
+  return session(u);
+});
+
+route('GET', '/admin/overview', (c) => {
+  needAdmin(c);
+  const today = startOfToday(), month = iso(Date.now() - 30 * 86400000), live = db.orders.filter((o) => o.status !== 'CANCELLED');
+  const sum = (list) => round(list.reduce((s, o) => s + o.summary.total, 0));
+  const days = [...Array(14)].map((_, i) => new Date(Date.now() - (13 - i) * 86400000).toISOString().slice(0, 10));
+  return {
+    newOrders: db.orders.filter((o) => o.status === 'PLACED').length,
+    toDispatch: db.orders.filter((o) => ['CONFIRMED', 'PACKED'].includes(o.status)).length,
+    outForDelivery: db.orders.filter((o) => o.status === 'OUT_FOR_DELIVERY').length,
+    deliveredToday: db.orders.filter((o) => o.deliveredAt && o.deliveredAt >= today).length,
+    salesToday: sum(live.filter((o) => o.createdAt >= today)),
+    onlineReceived: sum(live.filter((o) => o.paymentMethod !== 'COD' && o.paymentStatus === 'PAID' && o.createdAt >= month)),
+    codToCollect: sum(live.filter((o) => o.paymentMethod === 'COD' && o.paymentStatus === 'PENDING' && ['OUT_FOR_DELIVERY', 'DELIVERED'].includes(o.status))),
+    cashWithAgents: sum(unsettled().map((o) => ({ summary: { total: o.cash.amount } }))),
+    salesSeries: days.map((date) => ({ date, amount: sum(live.filter((o) => o.createdAt.slice(0, 10) === date)) })),
+    needsAction: db.orders.filter((o) => o.status === 'PLACED').slice(0, 5).map((o) => ({ id: o.id, number: o.number, total: o.summary.total, paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus, customer: db.users.find((u) => u.id === o.userId)?.name || '', createdAt: o.createdAt })),
+    lowStock: db.products.filter((p) => p.active && p.stock <= 100).sort((a, b) => a.stock - b.stock).slice(0, 6).map((p) => ({ id: p.id, name: p.name, sku: p.sku, stock: p.stock, imageUrl: p.imageUrl, art: p.art, category: p.category })),
+  };
+});
+
+route('GET', '/admin/orders/([^/]+)', (c) => { needAdmin(c); return withCustomer(findOrder(c.args[0])); });
+route('POST', '/admin/orders/([^/]+)/step', (c) => {
+  needAdmin(c); const o = findOrder(c.args[0]), s = c.body.status;
+  const next = { PLACED: 'CONFIRMED', CONFIRMED: 'PACKED' };
+  if (s === 'CANCELLED') {
+    if (!['PLACED', 'CONFIRMED', 'PACKED'].includes(o.status)) fail(409, 'Orders that are already out for delivery cannot be cancelled here.');
+    restock(o); o.status = 'CANCELLED'; stamp(o, 'CANCELLED', c.user);
+    if (o.paymentStatus === 'PAID') o.paymentStatus = 'REFUNDED'; // the real backend must also issue the gateway refund
+  } else {
+    if (next[o.status] !== s) fail(409, `This order is ${ORDER_LABEL[o.status] || o.status}; it cannot move to ${ORDER_LABEL[s] || s}.`);
+    o.status = s; stamp(o, s, c.user);
+  }
+  save(); return withCustomer(o);
+});
+const ORDER_LABEL = { PLACED: 'placed', CONFIRMED: 'confirmed', PACKED: 'packed', OUT_FOR_DELIVERY: 'out for delivery', DELIVERED: 'delivered', CANCELLED: 'cancelled' };
+route('POST', '/admin/orders/([^/]+)/dispatch', (c) => {
+  needAdmin(c); const o = findOrder(c.args[0]), a = db.users.find((u) => u.id === c.body.agentId && u.role === 'AGENT');
+  if (o.status !== 'PACKED') fail(409, 'Mark the order as packed before dispatching it.');
+  if (!a || a.active === false) fail(422, 'Choose an active delivery agent.', { agentId: 'Choose a delivery agent' });
+  Object.assign(o, { agentId: a.id, agentName: a.name, dispatchedAt: nowIso(), status: 'OUT_FOR_DELIVERY' }); stamp(o, 'OUT_FOR_DELIVERY', c.user);
+  save(); return withCustomer(o);
+});
+
+route('GET', '/delivery/orders', (c) => {
+  needStaff(c); const mine = db.orders.filter((o) => c.user.role === 'ADMIN' || o.agentId === c.user.id), today = startOfToday();
+  const scope = c.params.scope === 'done' ? 'DELIVERED' : 'OUT_FOR_DELIVERY';
+  const items = mine.filter((o) => o.status === scope).sort((a, b) => (b.deliveredAt || b.dispatchedAt || '').localeCompare(a.deliveredAt || a.dispatchedAt || '')).slice(0, 40);
+  return {
+    items,
+    summary: {
+      active: mine.filter((o) => o.status === 'OUT_FOR_DELIVERY').length,
+      deliveredToday: mine.filter((o) => o.deliveredAt && o.deliveredAt >= today).length,
+      cashToCollect: round(mine.filter((o) => o.status === 'OUT_FOR_DELIVERY' && o.paymentMethod === 'COD').reduce((s, o) => s + o.summary.total, 0)),
+      cashInHand: round(unsettled(c.user.id).reduce((s, o) => s + o.cash.amount, 0)),
+    },
+  };
+});
+route('GET', '/delivery/orders/([^/]+)', (c) => handler(c, c.args[0]));
+route('POST', '/delivery/orders/([^/]+)/deliver', (c) => {
+  const o = handler(c, c.args[0]), cod = o.paymentMethod === 'COD';
+  if (o.status !== 'OUT_FOR_DELIVERY') fail(409, 'Only orders that are out for delivery can be marked delivered.');
+  if (!cod && o.paymentStatus !== 'PAID') fail(409, 'The online payment for this order has not been received yet.');
+  o.status = 'DELIVERED'; o.deliveredAt = nowIso(); stamp(o, 'DELIVERED', c.user);
+  if (cod && c.body.cashReceived) takeCash(o, c.user);
+  save(); return o;
+});
+route('POST', '/delivery/orders/([^/]+)/cash', (c) => {
+  const o = handler(c, c.args[0]);
+  if (o.paymentMethod !== 'COD' || o.paymentStatus !== 'PENDING') fail(409, 'No cash payment is pending for this order.');
+  if (!['OUT_FOR_DELIVERY', 'DELIVERED'].includes(o.status)) fail(409, 'Cash can be recorded once the order is out for delivery.');
+  takeCash(o, c.user); save(); return o;
+});
+route('POST', '/delivery/orders/([^/]+)/fail', (c) => {
+  const o = handler(c, c.args[0]), reason = String(c.body.reason || '').trim();
+  if (o.status !== 'OUT_FOR_DELIVERY') fail(409, 'Only orders that are out for delivery can be returned.');
+  if (!reason) fail(422, 'Tell us why the delivery could not be completed.', { reason: 'Enter a reason' });
+  (o.deliveryAttempts ||= []).push({ at: nowIso(), by: c.user.name, reason });
+  o.timeline = o.timeline.filter((t) => t.status !== 'OUT_FOR_DELIVERY'); // the customer's tracking steps back to "Packed"
+  Object.assign(o, { status: 'PACKED', agentId: null, agentName: '', dispatchedAt: null });
+  save(); return o;
+});
+
+const agentView = (u) => {
+  const mine = db.orders.filter((o) => o.agentId === u.id);
+  return { ...publicUser(u), activeDeliveries: mine.filter((o) => o.status === 'OUT_FOR_DELIVERY').length, delivered: mine.filter((o) => o.status === 'DELIVERED').length, cashInHand: round(unsettled(u.id).reduce((s, o) => s + o.cash.amount, 0)) };
+};
+const readAgent = (b, existing) => {
+  const errors = {};
+  if (!b.name?.trim()) errors.name = 'Enter the agent name';
+  if (!/^[6-9]\d{9}$/.test(b.mobile || '')) errors.mobile = 'Enter a valid 10-digit mobile number';
+  if (b.email && !/^\S+@\S+\.\S+$/.test(b.email)) errors.email = 'Enter a valid email address';
+  if (!existing && (!b.password || b.password.length < 6)) errors.password = 'Use at least 6 characters';
+  if (existing && b.password && b.password.length < 6) errors.password = 'Use at least 6 characters';
+  const clash = db.users.find((u) => u.id !== existing?.id && ((b.mobile && u.mobile === b.mobile) || (b.email && u.email?.toLowerCase() === b.email.toLowerCase())));
+  if (clash) errors[clash.mobile === b.mobile ? 'mobile' : 'email'] = 'Another account already uses this';
+  if (Object.keys(errors).length) fail(422, 'Please fix the highlighted fields.', errors);
+  return { name: b.name.trim(), mobile: b.mobile, email: b.email || '', vehicle: b.vehicle || '', active: b.active !== false, ...(b.password ? { password: b.password } : {}) };
+};
+route('GET', '/admin/agents', (c) => { needAdmin(c); return db.users.filter((u) => u.role === 'AGENT').map(agentView); });
+route('POST', '/admin/agents', (c) => {
+  needAdmin(c); const u = { id: `u-${Date.now()}`, role: 'AGENT', company: '', address: {}, createdAt: nowIso(), ...readAgent(c.body) };
+  db.users.push(u); save(); return agentView(u);
+});
+route('PUT', '/admin/agents/([^/]+)', (c) => {
+  needAdmin(c); const u = db.users.find((x) => x.id === c.args[0] && x.role === 'AGENT') || fail(404, 'Agent not found.');
+  Object.assign(u, readAgent(c.body, u)); save(); return agentView(u);
+});
+route('DELETE', '/admin/agents/([^/]+)', (c) => {
+  needAdmin(c); const u = db.users.find((x) => x.id === c.args[0] && x.role === 'AGENT') || fail(404, 'Agent not found.');
+  if (db.orders.some((o) => o.agentId === u.id || o.cash?.by === u.id)) fail(409, 'This agent has delivery history. Deactivate the account instead of deleting it.');
+  db.users = db.users.filter((x) => x.id !== u.id); save(); return null;
+});
+
+route('GET', '/admin/cash', (c) => {
+  needAdmin(c);
+  const agents = db.users.filter((u) => u.role === 'AGENT').map((a) => { const orders = unsettled(a.id).map((o) => ({ id: o.id, number: o.number, amount: o.cash.amount, at: o.cash.at })); return { id: a.id, name: a.name, mobile: a.mobile, orders, total: round(orders.reduce((s, o) => s + o.amount, 0)) }; }).filter((a) => a.orders.length);
+  return { agents, handovers: [...db.cashHandovers].reverse().slice(0, 15) };
+});
+route('POST', '/admin/cash/settle', (c) => {
+  needAdmin(c); const a = db.users.find((u) => u.id === c.body.agentId && u.role === 'AGENT') || fail(404, 'Agent not found.');
+  const list = unsettled(a.id); if (!list.length) fail(409, 'This agent has no cash to hand over.');
+  const at = nowIso(), amount = round(list.reduce((s, o) => s + o.cash.amount, 0));
+  list.forEach((o) => { o.cash.settled = true; o.cash.settledAt = at; });
+  const rec = { id: `h-${Date.now()}`, agentId: a.id, agentName: a.name, amount, orderIds: list.map((o) => o.id), orderCount: list.length, receivedBy: c.user.name, at };
+  db.cashHandovers.push(rec); save(); return rec;
+});
+
+route('POST', '/admin/uploads', (c) => {
+  needAdmin(c); const d = String(c.body.dataUrl || '');
+  if (!/^data:image\/(png|jpe?g|webp);base64,/.test(d)) fail(422, 'Upload a PNG, JPG or WebP image.');
+  if (d.length > 1_500_000) fail(422, 'This image is too large. Use one under 1 MB.');
+  return { url: d }; // real backend: store in Firebase Storage / S3 and return its public URL
+});
+
 export async function mockHandler(method, path, { params, body, token }) {
+  refresh();
   for (const [m, re, fn] of routes) {
     const match = m === method && path.match(re);
     if (match) {

@@ -4,7 +4,9 @@ import { mockHandler } from './mock.js';
 const BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 
-const TOKEN_KEY = 'indsupply_token';
+let TOKEN_KEY = 'indsupply_token';
+/** The staff portal calls this once at start-up so its login never mixes with a customer login in the same browser. */
+export const setTokenKey = (key) => { TOKEN_KEY = key; };
 export const tokenStore = {
   get: () => localStorage.getItem(TOKEN_KEY),
   set: (t) => localStorage.setItem(TOKEN_KEY, t),
