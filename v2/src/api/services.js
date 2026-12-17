@@ -1,6 +1,15 @@
 // The full REST contract the frontend expects from your backend. See README.md for payload shapes.
 import { http } from './http.js';
 
+import {
+  mapProduct,
+  mapProductList,
+  mapCategories,
+} from './catalogAdapter.js';
+
+const LIVE_CATALOG =
+  import.meta.env.VITE_LIVE_CATALOG === 'true';
+
 export const authApi = {
   register: (b) => http.post('/auth/register', b),            // {name, company, mobile, email, password} -> {token, user}
   login: (b) => http.post('/auth/login', b),                  // {identifier, password} -> {token, user}
@@ -11,12 +20,65 @@ export const authApi = {
   me: () => http.get('/auth/me'),                             // -> user
 };
 
-export const categoryApi = { list: () => http.get('/categories') };
+
+export const categoryApi = {
+  list: async () => {
+    if (!LIVE_CATALOG) {
+      return http.get('/categories');
+    }
+
+    const [categories, products] = await Promise.all([
+      http.get('/categories'),
+      http.get('/products'),
+    ]);
+
+    return mapCategories(categories, products);
+  },
+};
 
 export const productApi = {
-  list: (params) => http.get('/products', params),            // q, category, brand, minPrice, maxPrice, inStock, sort, page, pageSize, featured
-  get: (id) => http.get(`/products/${id}`),
+  // Product listing
+  list: async (params = {}) => {
+    if (!LIVE_CATALOG) {
+      return http.get('/products', params);
+    }
+
+    const [products, categories, brands] =
+      await Promise.all([
+        http.get('/products'),
+        http.get('/categories'),
+        http.get('/brands'),
+      ]);
+
+    return mapProductList(
+      products,
+      categories,
+      brands,
+      params
+    );
+  },
+
+  // Individual product details
+  get: async (id) => {
+    if (!LIVE_CATALOG) {
+      return http.get(`/products/${id}`);
+    }
+
+    const [product, categories, brands] =
+      await Promise.all([
+        http.get(`/products/${id}`),
+        http.get('/categories'),
+        http.get('/brands'),
+      ]);
+
+    return mapProduct(
+      product,
+      categories,
+      brands
+    );
+  },
 };
+
 
 export const cartApi = {
   get: () => http.get('/cart'),                               // -> {items, summary, count}
