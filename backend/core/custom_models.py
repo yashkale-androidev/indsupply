@@ -128,25 +128,29 @@ class Products(models.Model):
     category = models.ForeignKey(Categories, models.DB_SET_NULL, blank=True, null=True)
     brand = models.ForeignKey(Brands, models.DB_SET_NULL, blank=True, null=True)
     supplier = models.ForeignKey(Suppliers, models.DB_SET_NULL, blank=True, null=True)
+
     name = models.CharField(max_length=255)
     slug = models.CharField(unique=True, max_length=280)
     sku = models.CharField(unique=True, max_length=100)
     description = models.TextField(blank=True, null=True)
-    specifications = models.JSONField(blank=True, null=True)
-    unit = models.CharField(max_length=50, blank=True, null=True)
+
+    specifications = models.JSONField(blank=True, default=dict)
+    unit = models.CharField(max_length=50, default='piece')
+
     hsn_code = models.CharField(max_length=20, blank=True, null=True)
     gst_percentage = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True)
     base_price = models.DecimalField(max_digits=14, decimal_places=2)
-    minimum_order_quantity = models.IntegerField(blank=True, null=True)
-    is_quote_required = models.BooleanField(blank=True, null=True)
-    is_active = models.BooleanField(blank=True, null=True)
-    created_at = models.DateTimeField(blank=True, null=True)
-    updated_at = models.DateTimeField(blank=True, null=True)
+
+    minimum_order_quantity = models.IntegerField(default=1)
+    is_quote_required = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True)
 
     class Meta:
         managed = False
         db_table = 'products'
-
 
 class ProductImages(models.Model):
     id = models.BigAutoField(primary_key=True)
