@@ -1,6 +1,12 @@
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
 from .permissions import IsPlatformAdmin
+from rest_framework import status
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework.permissions import AllowAny
+
+from .serializers import CustomerRegistrationSerializer
 
 from .models import Products, Categories, Brands, Suppliers
 
@@ -146,3 +152,26 @@ class SupplierDeleteAPIView(generics.DestroyAPIView):
     queryset = Suppliers.objects.all()
     serializer_class = SupplierSerializer
     permission_classes = [IsPlatformAdmin]
+
+class CustomerRegistrationAPIView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+
+        serializer = CustomerRegistrationSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        serializer.save()
+
+        return Response(
+            {
+                "message": "Registration successful. Mobile verification required.",
+                "verification_required": True,
+            },
+            status=status.HTTP_201_CREATED,
+        )

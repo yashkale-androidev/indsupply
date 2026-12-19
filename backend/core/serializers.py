@@ -1,6 +1,28 @@
-from rest_framework import serializers
-from .models import Products, Categories, Brands, Suppliers
+import re
+from uuid import uuid4
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction, IntegrityError
+from django.db.models.functions import Lower, Trim
+from django.utils import timezone
+
+from rest_framework import serializers
+
+from .models import (
+    Products,
+    Categories,
+    Brands,
+    Suppliers,
+    UserProfile,
+    UserConsent,
+    Businesses,
+    BusinessMembers,
+)
+
+User = get_user_model()
 
 class ProductSerializer(serializers.ModelSerializer):
 
@@ -67,3 +89,191 @@ class SupplierSerializer(serializers.ModelSerializer):
     class Meta:
         model = Suppliers
         fields = "__all__"
+
+class CustomerRegistrationSerializer(serializers.Serializer):
+
+    name = serializers.CharField(max_length=150)
+    company = serializers.CharField(max_length=255)
+    mobile = serializers.CharField(max_length=20)
+
+    email = serializers.EmailField(
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+
+    password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+        max_length=128,
+    )
+
+    accept_terms = serializers.BooleanField(write_only=True)
+
+    # ==========================================
+    # Mobile Validation
+    # ==========================================
+
+    def validate_mobile(self, value):
+        value = re.sub(r"[\s-]", "", value)
+
+        if re.fullmatch(r"[6-9][0-9]{9}", value):
+            value = "+91" + value
+
+        if not re.fullmatch(r"\+[1-9][0-9]{7,14}", value):
+            raise serializers.ValidationError(
+                "Enter a valid mobile number."
+            )
+
+        if UserProfile.objects.filter(
+            mobile_number=value
+        ).exists():
+            raise serializers.ValidationError(
+                "Unable to register with this mobile number."
+            )
+
+        return value
+
+    # ==========================================
+    # Email Validation
+    # ==========================================
+
+    def validate_email(self, value):
+        value = value.strip().lower()
+
+        if value and User.objects.annotate(
+            normalized_email=Lower(Trim("email"))
+        ).filter(normalized_email=value).exists():
+            raise serializers.ValidationError(
+                "Unable to register with this email address."
+            )
+
+        return value
+
+    # ==========================================
+    # Terms Validation
+    # ==========================================
+
+    def validate_accept_terms(self, value):
+        if not value:
+            raise serializers.ValidationError(
+                "You must accept the Terms and Conditions."
+            )
+
+        return value
+
+    # ==========================================
+    # Password Validation
+    # ==========================================
+
+    def validate(self, attrs):
+        name_parts = attrs["name"].split(maxsplit=1)
+
+        temporary_user = User(
+            first_name=name_parts[0],
+            last_name=name_parts[1] if len(name_parts) > 1 else "",
+            email=attrs.get("email", ""),
+        )
+
+        try:
+            validate_password(
+                attrs["password"],
+                user=temporary_user,
+            )
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({
+                "password": exc.messages
+            })
+
+        return attrs
+
+
+    def create(self, validated_data):
+        name = validated_data["name"]
+        company = validated_data["company"]
+        mobile = validated_data["mobile"]
+        email = validated_data.get("email", "")
+        password = validated_data["password"]
+
+        name_parts = name.split(maxsplit=1)
+
+        first_name = name_parts[0]
+        last_name = name_parts[1] if len(name_parts) > 1 else ""
+
+        try:
+            with transaction.atomic():
+
+                # 1. Get customer role
+                customer_group = Group.objects.get(
+                    name="CUSTOMER"
+                )
+
+                # 2. Create Django user
+                user = User.objects.create_user(
+                    username=f"customer_{uuid4().hex}",
+                    first_name=first_name,
+                    last_name=last_name,
+                    email=email,
+                    password=password,
+                    is_active=False,
+                    is_staff=False,
+                    is_superuser=False,
+                )
+
+                # 3. Update automatically created profile
+                profile, _ = UserProfile.objects.get_or_create(
+                    user=user
+                )
+
+                profile.mobile_number = mobile
+                profile.is_mobile_verified = False
+                profile.is_email_verified = False
+                profile.save()
+
+                # 4. Assign CUSTOMER role
+                user.groups.add(customer_group)
+
+                # 5. Create business account
+                business = Businesses.objects.create(
+                    legal_name=company,
+                    display_name=company,
+                    verification_status="unverified",
+                    is_active=True,
+                    created_at=timezone.now(),
+                    updated_at=timezone.now(),
+                )
+
+                # 6. Create business membership
+                BusinessMembers.objects.create(
+                    business=business,
+                    user=user,
+                    role="owner",
+                    is_active=True,
+                    joined_at=timezone.now(),
+                )
+
+                # 7. Record terms acceptance
+                UserConsent.objects.create(
+                    user=user,
+                    consent_type=UserConsent.ConsentType.TERMS,
+                    version="dev-1.0",
+                )
+
+                return user
+
+        except IntegrityError as exc:
+            constraint = getattr(
+                getattr(exc.__cause__, "diag", None),
+                "constraint_name",
+                None,
+            )
+
+            if constraint in (
+                "auth_user_email_normalized_unique",
+                "user_profiles_mobile_number_key",
+            ):
+                raise serializers.ValidationError({
+                    "detail": "Unable to register with these details."
+                }) from exc
+
+            raise

@@ -30,6 +30,8 @@ from .views import (
     SupplierCreateAPIView,
     SupplierUpdateAPIView,
     SupplierDeleteAPIView,
+
+    CustomerRegistrationAPIView,
 )
 
 
@@ -86,4 +88,10 @@ urlpatterns = [
     path('suppliers/create/', SupplierCreateAPIView.as_view(), name='supplier-create'),
     path('suppliers/update/<int:pk>/', SupplierUpdateAPIView.as_view(), name='supplier-update'),
     path('suppliers/delete/<int:pk>/', SupplierDeleteAPIView.as_view(), name='supplier-delete'),
+
+    path(
+    'auth/register/',
+    CustomerRegistrationAPIView.as_view(),
+    name='customer-register'
+),
 ]
