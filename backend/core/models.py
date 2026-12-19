@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.conf import settings
 from django.core.validators import RegexValidator
@@ -5,7 +7,17 @@ from django.core.validators import RegexValidator
 from .custom_models import *
 
 
+# =====================================================
+# 1. USER PROFILE
+# =====================================================
+
 class UserProfile(models.Model):
+
+    class AccountStatus(models.TextChoices):
+        PENDING_VERIFICATION = "pending_verification", "Pending Verification"
+        ACTIVE = "active", "Active"
+        SUSPENDED = "suspended", "Suspended"
+        DISABLED = "disabled", "Disabled"
 
     id = models.BigAutoField(primary_key=True)
 
@@ -32,6 +44,12 @@ class UserProfile(models.Model):
 
     is_email_verified = models.BooleanField(default=False)
 
+    account_status = models.CharField(
+        max_length=30,
+        choices=AccountStatus.choices,
+        default=AccountStatus.DISABLED
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)
@@ -40,8 +58,27 @@ class UserProfile(models.Model):
         managed = True
         db_table = "user_profiles"
 
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    account_status__in=[
+                        "pending_verification",
+                        "active",
+                        "suspended",
+                        "disabled"
+                    ]
+                ),
+                name="profile_valid_account_status"
+            )
+        ]
+
     def __str__(self):
         return self.user.username
+
+
+# =====================================================
+# 2. USER CONSENT
+# =====================================================
 
 class UserConsent(models.Model):
 
@@ -54,12 +91,12 @@ class UserConsent(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
-        related_name="consents",
+        related_name="consents"
     )
 
     consent_type = models.CharField(
         max_length=20,
-        choices=ConsentType.choices,
+        choices=ConsentType.choices
     )
 
     version = models.CharField(max_length=30)
@@ -73,9 +110,101 @@ class UserConsent(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "consent_type", "version"],
-                name="unique_user_consent_version",
+                name="unique_user_consent_version"
             )
         ]
 
     def __str__(self):
         return f"{self.user_id} - {self.consent_type} - {self.version}"
+
+
+# =====================================================
+# 3. OTP CHALLENGE
+# =====================================================
+
+class OTPChallenge(models.Model):
+
+    class Purpose(models.TextChoices):
+        REGISTRATION = "registration", "Registration"
+        LOGIN = "login", "Login"
+        PASSWORD_RESET = "password_reset", "Password Reset"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="otp_challenges"
+    )
+
+    mobile_number = models.CharField(max_length=16)
+
+    purpose = models.CharField(
+        max_length=30,
+        choices=Purpose.choices
+    )
+
+    otp_hash = models.CharField(max_length=255)
+
+    attempts = models.PositiveIntegerField(default=0)
+
+    max_attempts = models.PositiveIntegerField(default=5)
+
+    expires_at = models.DateTimeField()
+
+    consumed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    invalidated_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        managed = True
+        db_table = "otp_challenges"
+
+        indexes = [
+            models.Index(
+                fields=["mobile_number", "purpose", "-created_at"],
+                name="otp_mobile_purpose_idx"
+            ),
+            models.Index(
+                fields=["expires_at"],
+                name="otp_expiry_idx"
+            )
+        ]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(max_attempts__gt=0),
+                name="otp_positive_max_attempts"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    attempts__lte=models.F("max_attempts")
+                ),
+                name="otp_attempts_within_limit"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    purpose__in=[
+                        "registration",
+                        "login",
+                        "password_reset"
+                    ]
+                ),
+                name="otp_valid_purpose"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.id} - {self.purpose}"

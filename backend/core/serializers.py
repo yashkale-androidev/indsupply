@@ -221,13 +221,13 @@ class CustomerRegistrationSerializer(serializers.Serializer):
                 )
 
                 # 3. Update automatically created profile
-                profile, _ = UserProfile.objects.get_or_create(
-                    user=user
-                )
+                profile, _ = UserProfile.objects.get_or_create(user=user)
 
                 profile.mobile_number = mobile
                 profile.is_mobile_verified = False
                 profile.is_email_verified = False
+                profile.account_status = (
+                      UserProfile.AccountStatus.PENDING_VERIFICATION    )
                 profile.save()
 
                 # 4. Assign CUSTOMER role

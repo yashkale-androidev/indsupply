@@ -12,4 +12,16 @@ def create_user_profile(sender, instance, created, raw=False, **kwargs):
         return
 
     if created:
-        UserProfile.objects.get_or_create(user=instance)
+
+        account_status = (
+            UserProfile.AccountStatus.ACTIVE
+            if instance.is_active
+            else UserProfile.AccountStatus.DISABLED
+        )
+
+        UserProfile.objects.get_or_create(
+            user=instance,
+            defaults={
+                "account_status": account_status
+            }
+        )

@@ -175,3 +175,5 @@ SIMPLE_JWT = {
     'USER_ID_FIELD': 'id',
     'USER_ID_CLAIM': 'user_id',
 }
+# SMS Gateway Configuration
+SMS_PROVIDER = os.getenv("SMS_PROVIDER", "disabled")
