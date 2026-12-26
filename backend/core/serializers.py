@@ -277,3 +277,10 @@ class CustomerRegistrationSerializer(serializers.Serializer):
                 }) from exc
 
             raise
+class RegistrationOTPRequestSerializer(serializers.Serializer):
+
+    registration_token = serializers.CharField(
+        max_length=2048,
+        write_only=True,
+        trim_whitespace=False,
+    )

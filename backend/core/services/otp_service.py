@@ -1,3 +1,4 @@
+
 import secrets
 import hmac
 import hashlib
@@ -17,6 +18,12 @@ from core.services.sms_service import (
     send_otp_sms,
     SMSDeliveryError
 )
+
+from core.services.registration_service import (
+    is_pending_registration,
+    RegistrationSessionError,
+)
+
 
 OTP_LENGTH = 6
 OTP_EXPIRY_MINUTES = 5
@@ -71,6 +78,7 @@ def verify_otp_hash(
         stored_hash
     )
 
+
 class OTPCooldownError(Exception):
     pass
 
@@ -92,6 +100,14 @@ def create_otp_challenge(user, mobile_number, purpose):
 
     if profile.mobile_number != mobile_number:
         raise ValueError("Mobile number mismatch.")
+
+    # Registration-specific account eligibility
+    if purpose == OTPChallenge.Purpose.REGISTRATION:
+
+        if not is_pending_registration(user, profile):
+            raise RegistrationSessionError(
+                "Account is not eligible for registration verification."
+            )
 
     now = timezone.now()
 
@@ -115,6 +131,7 @@ def create_otp_challenge(user, mobile_number, purpose):
         raise OTPRateLimitError(
             "Daily OTP request limit reached."
         )
+
     # Check resend cooldown
     latest_challenge = OTPChallenge.objects.filter(
         user=user,
@@ -165,6 +182,7 @@ def create_otp_challenge(user, mobile_number, purpose):
     )
 
     return challenge, otp
+
 
 @transaction.atomic
 def verify_otp_challenge(
@@ -233,8 +251,10 @@ def verify_otp_challenge(
 
     return True
 
+
 class OTPRateLimitError(Exception):
     pass
+
 
 def request_otp(user, mobile_number, purpose):
 

@@ -16,8 +16,28 @@ from .serializers import (
     BrandSerializer,
     SupplierSerializer,
 )
+from core.services.registration_service import (
+    create_registration_token,
+)
 
+from .serializers import RegistrationOTPRequestSerializer
 
+from core.services.registration_otp_service import (
+    request_registration_otp,
+)
+
+from core.services.registration_service import (
+    RegistrationSessionError,
+)
+
+from core.services.otp_service import (
+    OTPCooldownError,
+    OTPRateLimitError,
+    OTP_EXPIRY_MINUTES,
+    OTP_RESEND_SECONDS,
+)
+
+from core.services.sms_service import SMSDeliveryError
 # ==========================================
 # PRODUCT APIs
 # ==========================================
@@ -166,12 +186,87 @@ class CustomerRegistrationAPIView(APIView):
 
         serializer.is_valid(raise_exception=True)
 
-        serializer.save()
+        user = serializer.save()
+
+        registration_token = create_registration_token(user)
 
         return Response(
             {
-                "message": "Registration successful. Mobile verification required.",
+                "message": (
+                    "Registration successful. "
+                    "Mobile verification required."
+                ),
                 "verification_required": True,
+                "registration_token": registration_token,
+                "registration_token_expires_in": 1800,
             },
             status=status.HTTP_201_CREATED,
+        )
+class RegistrationOTPRequestAPIView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+
+        serializer = RegistrationOTPRequestSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        registration_token = serializer.validated_data[
+            "registration_token"
+        ]
+
+        try:
+
+            challenge = request_registration_otp(
+                registration_token
+            )
+
+        except (RegistrationSessionError, ValueError):
+
+            return Response(
+                {
+                    "detail": "Invalid or expired registration session."
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        except OTPCooldownError:
+
+            return Response(
+                {
+                    "detail": "Please wait before requesting another OTP."
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        except OTPRateLimitError:
+
+            return Response(
+                {
+                    "detail": "OTP request limit reached. Try again later."
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        except SMSDeliveryError:
+
+            return Response(
+                {
+                    "detail": "Unable to send OTP. Please try again later."
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return Response(
+            {
+                "message": "OTP sent successfully.",
+                "challenge_id": str(challenge.id),
+                "expires_in": OTP_EXPIRY_MINUTES * 60,
+                "resend_after": OTP_RESEND_SECONDS,
+            },
+            status=status.HTTP_200_OK,
         )

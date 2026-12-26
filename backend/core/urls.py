@@ -32,6 +32,7 @@ from .views import (
     SupplierDeleteAPIView,
 
     CustomerRegistrationAPIView,
+    RegistrationOTPRequestAPIView,
 )
 
 
@@ -93,5 +94,10 @@ urlpatterns = [
     'auth/register/',
     CustomerRegistrationAPIView.as_view(),
     name='customer-register'
+),
+    path(
+    "auth/registration/otp/request/",
+    RegistrationOTPRequestAPIView.as_view(),
+    name="registration-otp-request",
 ),
 ]
