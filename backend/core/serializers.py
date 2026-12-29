@@ -284,3 +284,55 @@ class RegistrationOTPRequestSerializer(serializers.Serializer):
         write_only=True,
         trim_whitespace=False,
     )
+
+class RegistrationOTPVerifySerializer(serializers.Serializer):
+
+    registration_token = serializers.CharField(
+        max_length=2048,
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    challenge_id = serializers.UUIDField()
+
+    otp = serializers.RegexField(
+        regex=r"\A[0-9]{6}\Z",
+        write_only=True,
+        trim_whitespace=False,
+        error_messages={
+            "invalid": "Enter a valid six-digit OTP."
+        },
+    )
+
+class EmailVerificationRequestSerializer(serializers.Serializer):
+    pass
+
+
+class EmailVerificationConfirmSerializer(serializers.Serializer):
+
+    token = serializers.RegexField(
+        regex=r"\A[A-Za-z0-9_-]{43}\Z",
+        min_length=43,
+        max_length=43,
+        write_only=True,
+        trim_whitespace=False,
+        error_messages={
+            "invalid": "Invalid verification token."
+        },
+    )
+
+class EmailChangeSerializer(serializers.Serializer):
+
+    new_email = serializers.EmailField(
+        max_length=254,
+    )
+
+    current_password = serializers.CharField(
+        max_length=128,
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    def validate_new_email(self, value):
+
+        return value.strip().lower()

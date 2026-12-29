@@ -208,3 +208,102 @@ class OTPChallenge(models.Model):
 
     def __str__(self):
         return f"{self.id} - {self.purpose}"
+
+class EmailVerificationToken(models.Model):
+
+    class Purpose(models.TextChoices):
+      VERIFICATION = "verification", "Email Verification"
+      EMAIL_CHANGE = "email_change", "Email Change"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="email_verification_tokens",
+    )
+
+    email = models.EmailField(max_length=254)
+
+    purpose = models.CharField(
+    max_length=20,
+    choices=Purpose.choices,
+    default=Purpose.VERIFICATION,
+)
+
+    previous_email = models.EmailField(
+    max_length=254,
+    blank=True,
+    default="",
+)
+
+    token_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        editable=False,
+    )
+
+    expires_at = models.DateTimeField()
+
+    consumed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    invalidated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+        managed = True
+
+        db_table = "email_verification_tokens"
+
+        indexes = [
+            models.Index(
+                fields=["user", "-created_at"],
+                name="email_verify_user_idx",
+            ),
+            models.Index(
+                fields=["expires_at"],
+                name="email_verify_expiry_idx",
+            ),
+        ]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    expires_at__gt=models.F("created_at")
+                ),
+                name="email_verify_valid_expiry",
+            ),
+            models.UniqueConstraint(
+                fields=["user"],
+                condition=models.Q(
+                    consumed_at__isnull=True,
+                    invalidated_at__isnull=True,
+                ),
+                name="email_verify_one_open_token",
+            ),
+            models.CheckConstraint(
+    condition=models.Q(
+        purpose__in=[
+            "verification",
+            "email_change",
+        ]
+    ),
+    name="email_verify_valid_purpose",
+),
+        ]
+
+    def __str__(self):
+        return f"{self.id} - User {self.user_id}"

@@ -1,9 +1,14 @@
 from django.urls import path
+from core.views import RegistrationOTPVerifyAPIView
 
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
     TokenVerifyView,
+)
+from core.views import (
+    EmailVerificationRequestAPIView,
+    EmailVerificationConfirmAPIView,
 )
 
 from .views import (
@@ -35,6 +40,7 @@ from .views import (
     RegistrationOTPRequestAPIView,
 )
 
+from core.views import EmailChangeAPIView
 
 urlpatterns = [
 
@@ -99,5 +105,28 @@ urlpatterns = [
     "auth/registration/otp/request/",
     RegistrationOTPRequestAPIView.as_view(),
     name="registration-otp-request",
+),
+    path(
+    "auth/registration/otp/verify/",
+    RegistrationOTPVerifyAPIView.as_view(),
+    name="registration-otp-verify",
+),
+
+path(
+    "auth/email/verification/request/",
+    EmailVerificationRequestAPIView.as_view(),
+    name="email-verification-request",
+),
+
+path(
+    "auth/email/verification/confirm/",
+    EmailVerificationConfirmAPIView.as_view(),
+    name="email-verification-confirm",
+),
+
+path(
+    "auth/email/change/",
+    EmailChangeAPIView.as_view(),
+    name="email-change",
 ),
 ]

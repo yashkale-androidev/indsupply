@@ -184,18 +184,28 @@ def create_otp_challenge(user, mobile_number, purpose):
     return challenge, otp
 
 
-@transaction.atomic
-def verify_otp_challenge(
-    user, challenge_id, mobile_number, purpose, otp
+def _verify_locked_otp_challenge(
+    user,
+    profile,
+    challenge_id,
+    mobile_number,
+    purpose,
+    otp,
 ):
-    User = get_user_model()
+    """
+    Verify OTP using already locked user and profile.
 
-    # Maintain the same locking order as OTP creation
-    user = User.objects.select_for_update().get(pk=user.pk)
+    Caller must hold both row locks inside an
+    active database transaction.
+    """
 
-    profile = UserProfile.objects.select_for_update().get(
-        user=user
-    )
+    if not transaction.get_connection().in_atomic_block:
+        raise RuntimeError(
+            "OTP verification requires an active transaction."
+        )
+
+    if profile.user_id != user.pk:
+        return False
 
     if profile.mobile_number != mobile_number:
         return False
@@ -204,7 +214,7 @@ def verify_otp_challenge(
         pk=challenge_id,
         user=user,
         mobile_number=mobile_number,
-        purpose=purpose
+        purpose=purpose,
     ).first()
 
     if challenge is None:
@@ -212,45 +222,64 @@ def verify_otp_challenge(
 
     now = timezone.now()
 
-    # Reject consumed OTP
     if challenge.consumed_at is not None:
         return False
 
-    # Reject invalidated OTP
     if challenge.invalidated_at is not None:
         return False
 
-    # Reject expired OTP
     if challenge.expires_at <= now:
         return False
 
-    # Reject exhausted attempts
     if challenge.attempts >= challenge.max_attempts:
         return False
 
-    # Verify submitted OTP
     is_valid = verify_otp_hash(
         otp,
         challenge.otp_hash,
         challenge.pk,
         mobile_number,
-        purpose
+        purpose,
     )
 
     if not is_valid:
         challenge.attempts += 1
-
         challenge.save(update_fields=["attempts"])
 
         return False
 
-    # Mark successful OTP as consumed
     challenge.consumed_at = now
-
     challenge.save(update_fields=["consumed_at"])
 
     return True
 
+
+@transaction.atomic
+def verify_otp_challenge(
+    user,
+    challenge_id,
+    mobile_number,
+    purpose,
+    otp,
+):
+    User = get_user_model()
+
+    user = User.objects.select_for_update().get(
+        pk=user.pk
+    )
+
+    profile = UserProfile.objects.select_for_update().get(
+        user=user
+    )
+
+    return _verify_locked_otp_challenge(
+        user=user,
+        profile=profile,
+        challenge_id=challenge_id,
+        mobile_number=mobile_number,
+        purpose=purpose,
+        otp=otp,
+    )
 
 class OTPRateLimitError(Exception):
     pass

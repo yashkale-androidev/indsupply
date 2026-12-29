@@ -38,6 +38,35 @@ from core.services.otp_service import (
 )
 
 from core.services.sms_service import SMSDeliveryError
+from core.serializers import (
+    RegistrationOTPVerifySerializer,
+)
+
+from core.services.registration_otp_service import (
+    verify_registration_otp,
+)
+
+from core.serializers import (
+    EmailVerificationRequestSerializer,
+    EmailVerificationConfirmSerializer,
+)
+
+from core.services.email_verification_service import (
+    request_email_verification,
+    confirm_email_verification,
+    EmailVerificationError,
+    EmailCooldownError,
+    EmailRateLimitError,
+    EMAIL_TOKEN_EXPIRY_MINUTES,
+    EMAIL_RESEND_SECONDS,
+)
+
+from core.services.email_service import EmailDeliveryError
+
+from rest_framework.permissions import IsAuthenticated
+
+from core.serializers import EmailChangeSerializer
+
 # ==========================================
 # PRODUCT APIs
 # ==========================================
@@ -267,6 +296,245 @@ class RegistrationOTPRequestAPIView(APIView):
                 "challenge_id": str(challenge.id),
                 "expires_in": OTP_EXPIRY_MINUTES * 60,
                 "resend_after": OTP_RESEND_SECONDS,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+# ==================================================
+# REGISTRATION OTP VERIFICATION API
+# ==================================================
+
+class RegistrationOTPVerifyAPIView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+
+        serializer = RegistrationOTPVerifySerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        data = serializer.validated_data
+
+        try:
+            verified = verify_registration_otp(
+                registration_token=data["registration_token"],
+                challenge_id=data["challenge_id"],
+                otp=data["otp"],
+            )
+
+        except RegistrationSessionError:
+
+            return Response(
+                {
+                    "detail": (
+                        "Invalid or expired registration session."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not verified:
+
+            return Response(
+                {
+                    "detail": (
+                        "Invalid or expired OTP, or verification "
+                        "is no longer available."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "message": (
+                    "Mobile verified successfully. "
+                    "Your account is now active."
+                ),
+                "is_mobile_verified": True,
+                "account_status": "active",
+                "login_required": True,
+            },
+            status=status.HTTP_200_OK,
+        )
+class EmailVerificationRequestAPIView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+
+        serializer = EmailVerificationRequestSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            request_email_verification(
+                user_id=request.user.pk
+            )
+
+        except EmailVerificationError as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        except EmailCooldownError:
+            return Response(
+                {
+                    "detail": (
+                        "Please wait before requesting "
+                        "another verification email."
+                    )
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        except EmailRateLimitError:
+            return Response(
+                {
+                    "detail": (
+                        "Email verification request limit "
+                        "reached. Try again later."
+                    )
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        except EmailDeliveryError:
+            return Response(
+                {
+                    "detail": (
+                        "Unable to send verification email. "
+                        "Please try again later."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return Response(
+            {
+                "message": (
+                    "Verification email sent successfully."
+                ),
+                "expires_in": EMAIL_TOKEN_EXPIRY_MINUTES * 60,
+                "resend_after": EMAIL_RESEND_SECONDS,
+            },
+            status=status.HTTP_200_OK,
+        )
+class EmailVerificationConfirmAPIView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def post(self, request):
+
+        serializer = EmailVerificationConfirmSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        verified = confirm_email_verification(
+            token=serializer.validated_data["token"]
+        )
+
+        if not verified:
+            return Response(
+                {
+                    "detail": (
+                        "Invalid or expired verification token."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "message": "Email verified successfully.",
+                "is_email_verified": True,
+            },
+            status=status.HTTP_200_OK,
+        )
+class EmailChangeAPIView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+
+        serializer = EmailChangeSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        data = serializer.validated_data
+
+        try:
+
+            request_email_verification(
+                user_id=request.user.pk,
+                new_email=data["new_email"],
+                current_password=data["current_password"],
+            )
+
+        except EmailVerificationError as exc:
+
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        except EmailCooldownError:
+
+            return Response(
+                {
+                    "detail": (
+                        "Please wait before requesting "
+                        "another verification email."
+                    )
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        except EmailRateLimitError:
+
+            return Response(
+                {
+                    "detail": (
+                        "Email verification request "
+                        "limit reached."
+                    )
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        except EmailDeliveryError:
+
+            return Response(
+                {
+                    "detail": (
+                        "Unable to send verification email."
+                    )
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return Response(
+            {
+                "message": (
+                    "Verification email sent to your new "
+                    "email address. Your current email "
+                    "will remain unchanged until verification."
+                ),
+                "verification_required": True,
+                "expires_in": EMAIL_TOKEN_EXPIRY_MINUTES * 60,
+                "resend_after": EMAIL_RESEND_SECONDS,
             },
             status=status.HTTP_200_OK,
         )
