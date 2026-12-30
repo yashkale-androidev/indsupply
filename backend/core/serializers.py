@@ -1,4 +1,5 @@
 import re
+
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
@@ -10,6 +11,16 @@ from django.db.models.functions import Lower, Trim
 from django.utils import timezone
 
 from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
+
+from rest_framework_simplejwt.serializers import (
+    TokenObtainSerializer,
+    TokenObtainPairSerializer,
+    TokenRefreshSerializer,
+)
+
+from rest_framework_simplejwt.settings import api_settings
+from rest_framework_simplejwt.utils import get_md5_hash_password
 
 from .models import (
     Products,
@@ -21,9 +32,12 @@ from .models import (
     Businesses,
     BusinessMembers,
 )
+from core.services.auth_service import (
+    authenticate_staff,
+    InvalidCredentialsError,
+)
 
 User = get_user_model()
-
 class ProductSerializer(serializers.ModelSerializer):
 
     class Meta:
@@ -336,3 +350,116 @@ class EmailChangeSerializer(serializers.Serializer):
     def validate_new_email(self, value):
 
         return value.strip().lower()
+
+class CustomerLoginSerializer(serializers.Serializer):
+
+    identifier = serializers.CharField(
+        max_length=254,
+        trim_whitespace=True,
+    )
+
+    password = serializers.CharField(
+        max_length=128,
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+class StaffLoginSerializer(TokenObtainPairSerializer):
+
+    @transaction.atomic
+    def validate(self, attrs):
+
+        try:
+
+            user, profile, staff_roles = authenticate_staff(
+                username=attrs[self.username_field],
+                password=attrs["password"],
+            )
+
+        except InvalidCredentialsError as exc:
+
+            raise AuthenticationFailed(
+                "Invalid credentials."
+            ) from exc
+
+        self.user = user
+
+        refresh = self.get_token(user)
+
+        return {
+            "refresh": str(refresh),
+            "access": str(refresh.access_token),
+
+            "user": {
+                "id": user.pk,
+                "name": user.get_full_name(),
+                "username": user.get_username(),
+                "email": user.email,
+                "roles": staff_roles,
+                "account_status": profile.account_status,
+            },
+        }
+
+class SecureTokenRefreshSerializer(TokenRefreshSerializer):
+
+    @transaction.atomic
+    def validate(self, attrs):
+
+        refresh = self.token_class(attrs["refresh"])
+
+        user_id = refresh.payload.get(
+            api_settings.USER_ID_CLAIM
+        )
+
+        User = get_user_model()
+
+        user = User.objects.select_for_update().filter(
+            **{api_settings.USER_ID_FIELD: user_id}
+        ).first()
+
+        if user is None or not user.is_active:
+            raise AuthenticationFailed("Invalid session.")
+
+        profile = UserProfile.objects.select_for_update().filter(
+            user_id=user.pk
+        ).first()
+
+        if (
+            profile is None
+            or profile.account_status != UserProfile.AccountStatus.ACTIVE
+        ):
+            raise AuthenticationFailed("Invalid session.")
+
+        roles = set(
+            user.groups.values_list("name", flat=True)
+        )
+
+        staff_roles = roles.intersection(
+            {"ADMIN", "SUPPLIER", "AGENT"}
+        )
+
+        if "CUSTOMER" in roles:
+
+            if (
+                not profile.is_mobile_verified
+                or user.is_staff
+                or user.is_superuser
+                or staff_roles
+            ):
+                raise AuthenticationFailed("Invalid session.")
+
+        elif not staff_roles:
+            raise AuthenticationFailed("Invalid session.")
+
+        if api_settings.CHECK_REVOKE_TOKEN:
+
+            expected_hash = get_md5_hash_password(
+                user.password
+            )
+
+            if refresh.payload.get(
+                api_settings.REVOKE_TOKEN_CLAIM
+            ) != expected_hash:
+                raise AuthenticationFailed("Invalid session.")
+
+        return super().validate(attrs)

@@ -1,3 +1,4 @@
+from core.throttles import LoginIPThrottle
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
 from .permissions import IsPlatformAdmin
@@ -67,11 +68,31 @@ from rest_framework.permissions import IsAuthenticated
 
 from core.serializers import EmailChangeSerializer
 
+from core.serializers import CustomerLoginSerializer
+
+from core.services.auth_service import (
+    authenticate_customer,
+    generate_customer_tokens,
+    InvalidCredentialsError,
+)
+
+from rest_framework_simplejwt.views import TokenObtainPairView
+from core.serializers import StaffLoginSerializer
+from django.db import transaction
+
+from rest_framework_simplejwt.views import TokenRefreshView
+from core.serializers import SecureTokenRefreshSerializer
+
+from core.throttles import (
+    LoginIPThrottle,
+    LoginAccountThrottle,
+)
 # ==========================================
 # PRODUCT APIs
 # ==========================================
 
 class ProductListAPIView(generics.ListAPIView):
+
     queryset = Products.objects.filter(is_active=True)
     serializer_class = ProductSerializer
     permission_classes = [AllowAny]
@@ -538,3 +559,76 @@ class EmailChangeAPIView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+class CustomerLoginAPIView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [
+    LoginIPThrottle,
+    LoginAccountThrottle,
+]
+
+    def post(self, request):
+
+        serializer = CustomerLoginSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        data = serializer.validated_data
+
+        try:
+
+            with transaction.atomic():
+
+             user = authenticate_customer(
+                identifier=data["identifier"],
+                password=data["password"],
+            )
+
+            tokens = generate_customer_tokens(user)
+
+        except InvalidCredentialsError:
+
+            return Response(
+                {"detail": "Invalid credentials."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        profile = user.profile
+
+        return Response(
+            {
+                "message": "Login successful.",
+                "access": tokens["access"],
+                "refresh": tokens["refresh"],
+                "user": {
+                    "id": user.pk,
+                    "name": user.get_full_name(),
+                    "email": user.email,
+                    "mobile": profile.mobile_number,
+                    "role": "CUSTOMER",
+                    "is_mobile_verified": (
+                        profile.is_mobile_verified
+                    ),
+                    "is_email_verified": (
+                        profile.is_email_verified
+                    ),
+                    "account_status": profile.account_status,
+                },
+            },
+            status=status.HTTP_200_OK,
+        )
+
+class StaffLoginAPIView(TokenObtainPairView):
+
+    serializer_class = StaffLoginSerializer
+    throttle_classes = [
+    LoginIPThrottle,
+    LoginAccountThrottle,
+]
+class SecureTokenRefreshAPIView(TokenRefreshView):
+
+    serializer_class = SecureTokenRefreshSerializer

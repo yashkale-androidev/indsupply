@@ -1,14 +1,18 @@
 from django.urls import path
 from core.views import RegistrationOTPVerifyAPIView
+from core.views import SecureTokenRefreshAPIView
 
 from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
     TokenVerifyView,
 )
 from core.views import (
     EmailVerificationRequestAPIView,
     EmailVerificationConfirmAPIView,
+)
+
+from core.views import (
+    CustomerLoginAPIView,
+    StaffLoginAPIView,
 )
 
 from .views import (
@@ -48,8 +52,6 @@ urlpatterns = [
     # Authentication APIs
     # ==========================================
 
-    path('auth/login/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
-    path('auth/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('auth/verify/', TokenVerifyView.as_view(), name='token_verify'),
 
 
@@ -128,5 +130,23 @@ path(
     "auth/email/change/",
     EmailChangeAPIView.as_view(),
     name="email-change",
+),
+
+path(
+    "auth/login/",
+    CustomerLoginAPIView.as_view(),
+    name="customer-login",
+),
+
+path(
+    "auth/staff/login/",
+    StaffLoginAPIView.as_view(),
+    name="staff-login",
+),
+
+path(
+    'auth/refresh/',
+    SecureTokenRefreshAPIView.as_view(),
+    name='token_refresh',
 ),
 ]
