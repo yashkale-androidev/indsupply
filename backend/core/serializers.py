@@ -463,3 +463,22 @@ class SecureTokenRefreshSerializer(TokenRefreshSerializer):
                 raise AuthenticationFailed("Invalid session.")
 
         return super().validate(attrs)
+
+class LoginOTPRequestSerializer(serializers.Serializer):
+
+    mobile_number = serializers.CharField(
+        max_length=20
+    )
+
+
+class LoginOTPVerifySerializer(LoginOTPRequestSerializer):
+
+    challenge_id = serializers.UUIDField()
+
+    otp = serializers.RegexField(
+        regex=r"\A[0-9]{6}\Z",
+        min_length=6,
+        max_length=6,
+        write_only=True,
+        trim_whitespace=False,
+    )

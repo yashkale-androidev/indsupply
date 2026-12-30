@@ -24,6 +24,11 @@ from core.services.registration_service import (
     RegistrationSessionError,
 )
 
+from core.services.auth_service import (
+    is_customer_login_eligible,
+    InvalidCredentialsError,
+)
+
 
 OTP_LENGTH = 6
 OTP_EXPIRY_MINUTES = 5
@@ -107,6 +112,13 @@ def create_otp_challenge(user, mobile_number, purpose):
         if not is_pending_registration(user, profile):
             raise RegistrationSessionError(
                 "Account is not eligible for registration verification."
+            )
+    # Login-specific account eligibility
+    if purpose == OTPChallenge.Purpose.LOGIN:
+
+        if not is_customer_login_eligible(user, profile):
+            raise InvalidCredentialsError(
+                "Invalid credentials."
             )
 
     now = timezone.now()

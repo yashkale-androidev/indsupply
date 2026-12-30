@@ -15,6 +15,11 @@ from core.views import (
     StaffLoginAPIView,
 )
 
+from core.views import (
+    LoginOTPRequestAPIView,
+    LoginOTPVerifyAPIView,
+)
+
 from .views import (
     ProductListAPIView,
     ProductDetailAPIView,
@@ -148,5 +153,17 @@ path(
     'auth/refresh/',
     SecureTokenRefreshAPIView.as_view(),
     name='token_refresh',
+),
+
+path(
+    'auth/login/otp/request/',
+    LoginOTPRequestAPIView.as_view(),
+    name='login-otp-request',
+),
+
+path(
+    'auth/login/otp/verify/',
+    LoginOTPVerifyAPIView.as_view(),
+    name='login-otp-verify',
 ),
 ]

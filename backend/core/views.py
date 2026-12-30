@@ -87,6 +87,21 @@ from core.throttles import (
     LoginIPThrottle,
     LoginAccountThrottle,
 )
+
+from core.serializers import (
+    LoginOTPRequestSerializer,
+    LoginOTPVerifySerializer,
+)
+
+from core.services.login_otp_service import (
+    request_login_otp,
+    verify_login_otp,
+)
+
+from core.throttles import (
+    LoginOTPRequestThrottle,
+    LoginOTPVerifyThrottle,
+)
 # ==========================================
 # PRODUCT APIs
 # ==========================================
@@ -632,3 +647,80 @@ class StaffLoginAPIView(TokenObtainPairView):
 class SecureTokenRefreshAPIView(TokenRefreshView):
 
     serializer_class = SecureTokenRefreshSerializer
+
+
+class LoginOTPRequestAPIView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [LoginOTPRequestThrottle]
+
+    def post(self, request):
+
+        serializer = LoginOTPRequestSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        try:
+
+            challenge_id = request_login_otp(
+                mobile_number=serializer.validated_data[
+                    "mobile_number"
+                ]
+            )
+
+        except InvalidCredentialsError:
+
+            return Response(
+                {"message": "Invalid mobile number."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "message": (
+                    "If your account is eligible, "
+                    "an OTP will be sent."
+                ),
+                "challenge_id": str(challenge_id),
+                "expires_in": 300,
+                "resend_after": 60,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class LoginOTPVerifyAPIView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [LoginOTPVerifyThrottle]
+
+    def post(self, request):
+
+        serializer = LoginOTPVerifySerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        result = verify_login_otp(
+            **serializer.validated_data
+        )
+
+        if result is None:
+
+            return Response(
+                {"message": "Invalid or expired OTP."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "message": "Login successful.",
+                **result,
+            },
+            status=status.HTTP_200_OK,
+        )

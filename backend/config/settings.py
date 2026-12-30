@@ -160,6 +160,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
     'login_ip': '10/min',
     'login_account': '5/min',
+    'login_otp_request': '5/min',
+    'login_otp_verify': '10/min',
 },
 
 'NUM_PROXIES': 0,

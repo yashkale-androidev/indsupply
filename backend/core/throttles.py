@@ -72,3 +72,12 @@ class LoginAccountThrottle(SimpleRateThrottle):
             "scope": self.scope,
             "ident": identifier_hash,
         }
+
+class LoginOTPRequestThrottle(LoginIPThrottle):
+
+    scope = "login_otp_request"
+
+
+class LoginOTPVerifyThrottle(LoginIPThrottle):
+
+    scope = "login_otp_verify"
