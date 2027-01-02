@@ -13,6 +13,10 @@ import Orders from './pages/Orders.jsx';
 import OrderDetail from './pages/OrderDetail.jsx';
 import Profile from './pages/Profile.jsx';
 import Auth from './pages/Auth.jsx';
+import LiveAuth from './pages/LiveAuth.jsx';
+import AccountSecurity from './pages/AccountSecurity.jsx';
+import VerifyEmail from './pages/VerifyEmail.jsx';
+import { USE_MOCK } from './api/http.js';
 import Contact from './pages/Contact.jsx';
 import Info from './pages/Info.jsx';
 import AdminLayout from './pages/admin/AdminLayout.jsx';
@@ -26,6 +30,10 @@ const NotFound = () => (
   <EmptyState art="box" title="Page not found" text="The page you are looking for does not exist or has moved." action={<Button as={Link} to="/">Go to home</Button>} />
 );
 
+function PendingCommerce(){return <EmptyState title="Coming soon" text="This feature will be enabled after its backend APIs are connected." action={<Button as={Link} to="/products">Browse products</Button>}/>;}
+
+function StaffRedirect(){return <div className="mx-auto max-w-md p-8"><h1 className="font-display text-xl font-bold">Staff portal</h1><p className="my-4 text-sm">Admin, supplier and delivery accounts sign in separately.</p><Button as="a" href={import.meta.env.VITE_STAFF_PORTAL_URL || "/staff/login"}>Go to staff login</Button></div>;}
+
 export default function App() {
   return (
     <Routes>
@@ -36,21 +44,24 @@ export default function App() {
         <Route path="category/:slug" element={<ProductList />} />
         <Route path="search" element={<ProductList />} />
         <Route path="products/:id" element={<ProductDetail />} />
-        <Route path="login" element={<Auth />} />
+        <Route path="login" element={USE_MOCK ? <Auth/> : <LiveAuth/>} />
+        <Route path="verify-email" element={<VerifyEmail/>} />
         <Route path="contact" element={<Contact />} />
         <Route path="info/:slug" element={<Info />} />
-        <Route path="admin/login" element={<Auth admin />} />
-        <Route path="cart" element={<Cart />} />
+        <Route path="admin/login" element={USE_MOCK?<Auth admin/>:<StaffRedirect/>} />
+        <Route path="cart" element={<Cart/>} />
         <Route element={<RequireAuth />}>
-          <Route path="checkout" element={<Checkout />} />
-          <Route path="order-confirmation/:id" element={<OrderConfirmation />} />
-          <Route path="account/orders" element={<Orders />} />
-          <Route path="account/orders/:id" element={<OrderDetail />} />
-          <Route path="account/profile" element={<Profile />} />
+          <Route path="checkout" element={<Checkout/>} />
+          <Route path="order-confirmation/:id" element={USE_MOCK?<OrderConfirmation/>:<PendingCommerce/>} />
+          <Route path="account/orders" element={USE_MOCK?<Orders/>:<AccountSecurity section="orders"/>} />
+          <Route path="account/orders/:id" element={USE_MOCK?<OrderDetail/>:<PendingCommerce/>} />
+          <Route path="account/profile" element={USE_MOCK?<Profile/>:<AccountSecurity section="profile"/>} />
+          {!USE_MOCK && ['business','addresses','quotations','wishlist'].map(section=><Route key={section} path={'account/'+section} element={<AccountSecurity section={section}/>}/>)}
+          <Route path="account/security" element={USE_MOCK?<Profile/>:<AccountSecurity/>} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>
-      <Route element={<RequireAuth role="ADMIN" />}>
+      {USE_MOCK && <Route element={<RequireAuth role="ADMIN" />}>
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<AdminDashboard />} />
           <Route path="products" element={<AdminProducts />} />
@@ -58,7 +69,7 @@ export default function App() {
           <Route path="orders" element={<AdminOrders />} />
           <Route path="customers" element={<AdminCustomers />} />
         </Route>
-      </Route>
+      </Route>}
     </Routes>
   );
 }

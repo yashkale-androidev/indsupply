@@ -46,8 +46,8 @@ function Filters({ facets, brands, minPrice, maxPrice, inStock, set, categories,
       </fieldset>
       <fieldset className={group}>
         <legend className="mb-1 text-sm font-semibold">Availability</legend>
-        <label className={check}><input type="checkbox" className="size-5 accent-navy" checked={inStock} onChange={(e) => set({ inStock: e.target.checked })} />In stock ({facets?.inStock ?? 0})</label>
-        <p className="flex min-h-10 items-center text-sm text-muted">Out of stock ({facets?.outOfStock ?? 0})</p>
+        {facets?.stockUnknown>0?<p className="text-sm text-muted">Stock information is not connected yet.</p>:<><label className={check}><input type="checkbox" className="size-5 accent-navy" checked={inStock} onChange={(e) => set({ inStock: e.target.checked })} />In stock ({facets?.inStock ?? 0})</label>
+        <p className="flex min-h-10 items-center text-sm text-muted">Out of stock ({facets?.outOfStock ?? 0})</p></>}
       </fieldset>
     </div>
   );

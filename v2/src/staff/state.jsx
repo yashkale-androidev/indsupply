@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { tokenStore } from '../api/http.js';
+import { tokenStore, USE_MOCK, trackSessionActivity } from '../api/http.js';
 import { staffAuth } from './api.js';
 
 const Ctx = createContext(null);
 export const useStaff = () => useContext(Ctx);
-const ROLES = ['ADMIN', 'AGENT'];
+const ROLES = ['ADMIN', 'AGENT', 'SUPPLIER'];
 export const LAST_ROLE_KEY = 'indsupply_staff_last_role';
 
 /** Own session for the staff portal: only ADMIN and AGENT accounts are accepted, customers are signed out. */
@@ -25,17 +25,19 @@ export function StaffProvider({ children }) {
     if (!tokenStore.get()) return;
     staffAuth.me().then((u) => (ROLES.includes(u.role) ? setUser(u) : tokenStore.clear())).catch(() => tokenStore.clear()).finally(() => setReady(true));
   }, []);
+  useEffect(() => user ? trackSessionActivity() : undefined, [user]);
   useEffect(() => {
     const expired = () => { setUser(null); toast('Your session expired. Please log in again.', 'error'); };
     window.addEventListener('auth:expired', expired);
     return () => window.removeEventListener('auth:expired', expired);
   }, [toast]);
 
-  const signIn = useCallback(({ token, user: u }) => {
-    tokenStore.set(token); setUser(u);
+  const signIn = useCallback((data) => {
+    const u=data.user;
+    if (USE_MOCK) tokenStore.set(data.token); else tokenStore.setSession(data); setUser(u);
     try { localStorage.setItem(LAST_ROLE_KEY, u.role); } catch { /* ignore */ }
   }, []);
-  const signOut = useCallback(async () => { try { await staffAuth.logout(); } catch { /* ignore */ } tokenStore.clear(); setUser(null); }, []);
+  const signOut = useCallback(async () => { try { await staffAuth.logout(); } catch (e) { if (!USE_MOCK && e.status !== 401) { toast('Server logout failed. Please retry.', 'error'); return; } } tokenStore.clear(); setUser(null); }, [toast]);
 
   const value = useMemo(() => ({ user, ready, signIn, signOut, toast }), [user, ready, signIn, signOut, toast]);
   return (

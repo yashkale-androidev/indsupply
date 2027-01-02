@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authApi, cartApi } from '../api/services.js';
-import { tokenStore } from '../api/http.js';
+import { tokenStore, USE_MOCK, trackSessionActivity } from '../api/http.js';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -25,7 +25,7 @@ export function AppProviders({ children }) {
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(!tokenStore.get());
   const [serverCart, setServerCart] = useState(EMPTY_CART);
-  const [guestLines, setGuestLines] = useState(readGuest);
+  const [guestLines, setGuestLines] = useState(()=>USE_MOCK?readGuest():[]);
   const [toasts, setToasts] = useState([]);
   const nextId = useRef(1);
 
@@ -40,21 +40,24 @@ export function AppProviders({ children }) {
     authApi.me().then(setUser).catch(() => tokenStore.clear()).finally(() => setAuthReady(true));
   }, []);
 
+  useEffect(() => user ? trackSessionActivity() : undefined, [user]);
+
   useEffect(() => {
     const onExpired = () => { setUser(null); setServerCart(EMPTY_CART); toast('Your session expired. Please log in again.', 'error'); };
     window.addEventListener('auth:expired', onExpired);
     return () => window.removeEventListener('auth:expired', onExpired);
   }, [toast]);
 
-  useEffect(() => { try { localStorage.setItem(GUEST_KEY, JSON.stringify(guestLines)); } catch { /* ignore */ } }, [guestLines]);
+  useEffect(() => { if(!USE_MOCK)return; try { localStorage.setItem(GUEST_KEY, JSON.stringify(guestLines)); } catch { /* ignore */ } }, [guestLines]);
 
   const reloadCart = useCallback(async () => {
+    if (!USE_MOCK) return;
     try { setServerCart(await cartApi.get()); } catch { setServerCart(EMPTY_CART); }
   }, []);
 
   // On login: move the guest cart into the customer's server cart, then load it.
   useEffect(() => {
-    if (!user) { setServerCart(EMPTY_CART); return; }
+    if (!user || !USE_MOCK) { setServerCart(EMPTY_CART); return; }
     (async () => {
       const lines = readGuest();
       if (lines.length) {
@@ -67,11 +70,11 @@ export function AppProviders({ children }) {
     })();
   }, [user, reloadCart, toast]);
 
-  const signIn = useCallback(({ token, user: u }) => { tokenStore.set(token); setUser(u); }, []);
+  const signIn = useCallback((data) => { if (USE_MOCK) tokenStore.set(data.token); else tokenStore.setSession(data); setUser(data.user); }, []);
   const signOut = useCallback(async () => {
-    try { await authApi.logout(); } catch { /* ignore */ }
+    try { await authApi.logout(); } catch (e) { if (!USE_MOCK && e.status !== 401) { toast('Server logout failed. Please retry.', 'error'); return; } }
     tokenStore.clear(); setUser(null); setServerCart(EMPTY_CART); navigate('/');
-  }, [navigate]);
+  }, [navigate, toast]);
 
   const runServer = useCallback(async (fn, okMsg) => {
     try { setServerCart(await fn()); if (okMsg) toast(okMsg, 'success', { label: 'View cart', to: '/cart' }); return true; }
@@ -88,19 +91,22 @@ export function AppProviders({ children }) {
     return true;
   }, [guestLines, toast]);
 
-  const cart = useMemo(() => (user ? serverCart : guestView(guestLines)), [user, serverCart, guestLines]);
+  const cart = useMemo(() => (!USE_MOCK?EMPTY_CART:user ? serverCart : guestView(guestLines)), [user, serverCart, guestLines]);
 
   const cartAction = useMemo(() => ({
     add: async (product, qty) => {
+      if (!USE_MOCK) { toast('Cart and inventory are not connected yet.', 'info'); return false; }
       const q = qty ?? 1;
       return user ? runServer(() => cartApi.add(product.id, q), `${product.name} added to cart`) : guestAdd(product, q);
     },
     update: async (productId, qty) => {
+      if(!USE_MOCK)return false;
       if (user) return runServer(() => cartApi.update(productId, qty));
       setGuestLines((ls) => ls.map((l) => (l.productId === productId ? { ...l, qty } : l)));
       return true;
     },
     remove: async (productId) => {
+      if(!USE_MOCK)return false;
       if (user) return runServer(() => cartApi.remove(productId), 'Item removed');
       setGuestLines((ls) => ls.filter((l) => l.productId !== productId));
       toast('Item removed');

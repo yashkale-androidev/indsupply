@@ -1,3 +1,4 @@
+import { USE_MOCK } from '../api/http.js';
 import { Link, useOutletContext } from 'react-router-dom';
 import { productApi } from '../api/services.js';
 import { HeroArt, ProductArt } from '../components/art.jsx';
@@ -60,7 +61,7 @@ export default function Home() {
           {categories.map((c) => (
             <li key={c.slug} className="w-32 shrink-0 snap-start sm:w-auto">
               <Link to={`/category/${c.slug}`} className="flex h-full flex-col items-center gap-2 rounded-2xl border bg-white p-3 text-center transition hover:-translate-y-0.5 hover:border-brand hover:shadow-soft">
-                <ProductArt art={c.art} category={c.slug} className="aspect-[5/4] w-full rounded-xl bg-brand-50 p-1" />
+                {c.imageUrl?<img src={c.imageUrl} alt={c.name} className="aspect-[5/4] w-full rounded-xl bg-brand-50 p-1 object-contain"/>:<ProductArt art={c.art} category={c.slug} className="aspect-[5/4] w-full rounded-xl bg-brand-50 p-1" />}
                 <span className="line-clamp-2 text-[13px] font-semibold leading-tight">{c.name}</span>
               </Link>
             </li>
@@ -69,7 +70,7 @@ export default function Home() {
       </section>
 
       <section className="mx-auto max-w-7xl px-3 pt-10 sm:px-4 sm:pt-14">
-        <SectionHead title="Popular products" sub="Well-stocked items our customers reorder most." to="/products" link="All products" />
+        <SectionHead title={USE_MOCK?"Popular products":"Browse products"} sub={USE_MOCK?"Well-stocked items our customers reorder most.":"Explore the current product catalog."} to="/products" link="All products" />
         {popular.loading ? <ProductGridSkeleton count={6} className="lg:grid-cols-6 xl:grid-cols-6" /> : popular.error ? <ErrorState error={popular.error} onRetry={popular.reload} /> : (
           <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-6">{popular.data.items.map((p) => <ProductCard key={p.id} product={p} />)}</div>
         )}

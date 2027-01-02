@@ -1,3 +1,5 @@
+> **January 2027 update:** For the Django-backed frontend smoke test, follow [LIVE_TEST.md](LIVE_TEST.md). The original mock demo and future-module contracts below are retained for reference; they are not claims that those backend modules are implemented.
+
 # IndSupply Frontend v2 (React + Tailwind CSS)
 
 B2B industrial supplies storefront and admin panel for **indsupply.in**. React 18, React Router 6, Tailwind CSS 4, Vite 6. Light theme with brand amber `#f9a401` and navy `#072336`.

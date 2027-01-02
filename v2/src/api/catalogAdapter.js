@@ -43,7 +43,10 @@ export function mapProduct(
     inStock: false,
 
     art: categoryArt[category?.slug] || '',
-    imageUrl: product.image_url || '',
+    imageUrl: product.primary_image_url || product.images?.find(i => i.is_primary)?.image_url || product.images?.[0]?.image_url || product.image_url || '',
+    images: Array.isArray(product.images) ? product.images : [],
+    stockUnknown: true,
+    quoteRequired: !!product.is_quote_required,
 
     specs: product.specifications || {},
     description: product.description || '',
@@ -98,7 +101,8 @@ export function mapProductList(
       ([name, count]) => ({ name, count })
     ),
     inStock: items.filter((p) => p.inStock).length,
-    outOfStock: items.filter((p) => !p.inStock).length,
+    outOfStock: items.filter((p) => !p.inStock && !p.stockUnknown).length,
+    stockUnknown: items.filter(p=>p.stockUnknown).length,
   };
 
   // Brand filter.
@@ -132,7 +136,7 @@ export function mapProductList(
     const seen = new Set();
 
     items = items
-      .filter((p) => p.inStock)
+      .filter((p) => p.inStock || p.stockUnknown)
       .sort((a, b) => b.stock - a.stock)
       .filter((p) => {
         if (seen.has(p.category)) return false;

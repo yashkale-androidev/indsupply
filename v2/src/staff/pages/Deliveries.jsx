@@ -1,3 +1,4 @@
+import { USE_MOCK } from '../../api/http.js';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Card, EmptyState, ErrorState, Loading } from '../../components/ui.jsx';
@@ -6,7 +7,7 @@ import { staffApi } from '../api.js';
 import { useLoad } from '../state.jsx';
 import { fullAddress, isCod, mapsUrl, SIcon } from '../ui.jsx';
 
-const inr = (n) => money(n).replace('.00', '');
+const inr = (n) => USE_MOCK ? money(n).replace('.00', ''):'—';
 
 export function CollectChip({ order }) {
   if (order.paymentStatus === 'PAID') return <Badge tone="green">Paid · {isCod(order) ? 'cash received' : 'online'}</Badge>;
@@ -15,7 +16,7 @@ export function CollectChip({ order }) {
 
 export default function Deliveries() {
   const [scope, setScope] = useState('active');
-  const { data, loading, error, reload } = useLoad(() => staffApi.deliveries(scope), [scope], 20000);
+  const { data, loading, error, reload } = useLoad(() => USE_MOCK?staffApi.deliveries(scope):Promise.resolve({items:[],summary:{active:"—",deliveredToday:"—"}}), [scope], USE_MOCK?20000:0);
   const s = data?.summary;
   return (
     <>
@@ -30,7 +31,7 @@ export default function Deliveries() {
         {[['active', 'To deliver'], ['done', 'Completed']].map(([k, l]) => <button key={k} role="tab" type="button" aria-selected={scope === k} onClick={() => setScope(k)} className={cn('min-h-11 rounded-lg text-sm font-semibold', scope === k ? 'bg-white shadow-soft' : 'text-muted')}>{l}</button>)}
       </div>
       {!data ? (loading ? <Loading /> : <ErrorState error={error} onRetry={reload} />) : data.items.length === 0 ? (
-        <EmptyState art="box" title={scope === 'active' ? 'Nothing to deliver right now' : 'No completed deliveries yet'} text={scope === 'active' ? 'New orders from the admin show up here by themselves.' : undefined} />
+        <EmptyState art="box" title={!USE_MOCK?'Deliveries not connected':scope === 'active' ? 'Nothing to deliver right now' : 'No completed deliveries yet'} text={!USE_MOCK?'Your assigned deliveries will appear after the delivery APIs are connected.':scope === 'active' ? 'New orders from the admin show up here by themselves.' : undefined} />
       ) : (
         <ul className="space-y-3">{data.items.map((o) => (
           <li key={o.id}><Card className="p-4">

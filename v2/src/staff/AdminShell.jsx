@@ -4,6 +4,7 @@ import { Sheet } from '../components/ui.jsx';
 import { cn } from '../lib/format.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 import { staffApi } from './api.js';
+import { USE_MOCK } from '../api/http.js';
 import { useLoad, useStaff } from './state.jsx';
 import { SIcon } from './ui.jsx';
 
@@ -11,12 +12,13 @@ const NAV = [
   ['/', 'Dashboard', 'dashboard', true], ['/orders', 'Orders', 'orders'], ['/products', 'Products', 'boxes'], ['/categories', 'Categories', 'tags'],
   ['/agents', 'Delivery agents', 'bike'], ['/payments', 'Payments', 'wallet'], ['/customers', 'Customers', 'users'],
 ];
+const LIVE_NAV = [...NAV.slice(0,4), ['/brands','Brands','tags'], ...NAV.slice(4)];
 const TABS = [NAV[0], NAV[1], NAV[2], NAV[5]];
 
 export default function AdminShell() {
   useDocumentTitle('Admin');
   const { user, signOut, toast } = useStaff();
-  const ov = useLoad(() => staffApi.overview(), [], 30000);
+  const ov = useLoad(() => USE_MOCK ? staffApi.overview() : Promise.resolve(null), [], USE_MOCK ? 30000 : 0);
   const [more, setMore] = useState(false);
   const seen = useRef(null);
   const fresh = ov.data?.newOrders;
@@ -35,7 +37,7 @@ export default function AdminShell() {
       <aside className="hidden bg-navy text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:p-5">
         <p className="mb-6 font-display text-2xl font-bold">Ind<span className="text-brand">Supply</span><span className="ml-2 rounded bg-white/15 px-1.5 py-0.5 align-middle text-[10px] font-semibold">ADMIN</span></p>
         <nav aria-label="Admin" className="flex flex-1 flex-col gap-1">
-          {NAV.map(([to, label, icon, end]) => <NavLink key={to} to={to} end={end} className={side}><SIcon name={icon} size={18} />{label}{badge(to)}</NavLink>)}
+          {(USE_MOCK?NAV:LIVE_NAV).map(([to, label, icon, end]) => <NavLink key={to} to={to} end={end} className={side}><SIcon name={icon} size={18} />{label}{badge(to)}</NavLink>)}
         </nav>
         <div className="border-t border-white/15 pt-4 text-sm"><p className="truncate font-medium">{user.name}</p><p className="truncate text-xs text-slate-300">{user.email}</p>
           <button type="button" onClick={signOut} className="mt-3 flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-slate-300 hover:bg-white/10 hover:text-white"><SIcon name="logout" size={18} />Logout</button></div>
@@ -56,7 +58,7 @@ export default function AdminShell() {
       </nav>
       <Sheet open={more} onClose={() => setMore(false)} title="More" side="bottom">
         <div className="space-y-1 p-3" onClick={() => setMore(false)}>
-          {[NAV[3], NAV[4], NAV[6]].map(([to, label, icon]) => <NavLink key={to} to={to} className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-[15px] font-medium hover:bg-brand-50"><SIcon name={icon} size={20} />{label}</NavLink>)}
+          {(USE_MOCK?[NAV[3], NAV[4], NAV[6]]:[NAV[3], ['/brands','Brands','tags'], NAV[4], NAV[6]]).map(([to, label, icon]) => <NavLink key={to} to={to} className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-[15px] font-medium hover:bg-brand-50"><SIcon name={icon} size={20} />{label}</NavLink>)}
           <button type="button" onClick={signOut} className="flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-[15px] font-medium text-red-800 hover:bg-red-50"><SIcon name="logout" size={20} />Logout ({user.name.split(' ')[0]})</button>
         </div>
       </Sheet>

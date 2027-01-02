@@ -1,3 +1,4 @@
+import { USE_MOCK } from '../../api/http.js';
 import { useState } from 'react';
 import { Badge, Button, Card, EmptyState, ErrorState, Field, Loading, Modal } from '../../components/ui.jsx';
 import { money } from '../../lib/format.js';
@@ -34,15 +35,15 @@ function AgentForm({ initial, onSaved, onClose }) {
 export default function Agents() {
   const { toast } = useStaff();
   const [editing, setEditing] = useState(null);
-  const { data, loading, error, reload } = useLoad(() => staffApi.agents(), []);
+  const { data, loading, error, reload } = useLoad(() => USE_MOCK ? staffApi.agents() : Promise.resolve([]), []);
   const remove = async (a) => {
     if (!window.confirm(`Delete ${a.name}?`)) return;
     try { await staffApi.deleteAgent(a.id); toast('Agent deleted', 'success'); reload(); } catch (e) { toast(e.message, 'error'); }
   };
   return (
     <>
-      <PageHead title="Delivery agents" sub="Agents log in from the staff login page by choosing “Delivery agent”." right={<Button onClick={() => setEditing({})}><SIcon name="plus" size={18} />Add agent</Button>} />
-      {!data ? (loading ? <Loading /> : <ErrorState error={error} onRetry={reload} />) : data.length === 0 ? <EmptyState title="No delivery agents yet" text="Add your first agent so you can dispatch orders." /> : (
+      <PageHead title="Delivery agents" sub="Agents log in from the staff login page by choosing “Delivery agent”." right={<Button disabled={!USE_MOCK} onClick={() => setEditing({})}><SIcon name="plus" size={18} />Add agent</Button>} />
+      {!data ? (loading ? <Loading /> : <ErrorState error={error} onRetry={reload} />) : data.length === 0 ? <EmptyState title={USE_MOCK?"No delivery agents yet":"Delivery agents not connected"} text={USE_MOCK?"Add your first agent so you can dispatch orders.":"Account onboarding and delivery management APIs are pending."} /> : (
         <div className="grid gap-4 md:grid-cols-2">
           {data.map((a) => (
             <Card key={a.id} className="p-4 sm:p-5">

@@ -4,6 +4,6 @@ import { afterEach, beforeEach } from 'vitest';
 
 import { resetMockDb } from '../src/api/mock.js';
 
-beforeEach(() => { localStorage.clear(); resetMockDb(); });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); resetMockDb(); });
 afterEach(() => cleanup());
 window.scrollTo = () => {};

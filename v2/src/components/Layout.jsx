@@ -43,7 +43,7 @@ function CategoryMenu({ categories }) {
             {categories.map((c) => (
               <li key={c.slug}>
                 <Link to={`/category/${c.slug}`} className="flex items-center gap-3 rounded-xl p-2.5 text-navy hover:bg-brand-50">
-                  <ProductArt art={c.art} category={c.slug} className="size-14 shrink-0 rounded-lg bg-brand-50 p-1" />
+                  {c.imageUrl?<img src={c.imageUrl} alt={c.name} className="size-14 shrink-0 rounded-lg bg-brand-50 p-1 object-contain"/>:<ProductArt art={c.art} category={c.slug} className="size-14 shrink-0 rounded-lg bg-brand-50 p-1" />}
                   <span><b className="block text-sm">{c.name}</b><span className="line-clamp-1 text-xs text-muted">{c.description}</span></span>
                 </Link>
               </li>
@@ -76,7 +76,7 @@ function MobileMenu({ open, onClose, categories }) {
         <p className="px-3 pb-1 pt-4 text-sm font-semibold text-muted">Shop by category</p>
         {categories.map((c) => (
           <Link key={c.slug} to={`/category/${c.slug}`} className={row}>
-            <ProductArt art={c.art} category={c.slug} className="size-10 shrink-0 rounded-lg bg-brand-50 p-0.5" />{c.name}
+            {c.imageUrl?<img src={c.imageUrl} alt={c.name} className="size-10 shrink-0 rounded-lg bg-brand-50 p-0.5 object-contain"/>:<ProductArt art={c.art} category={c.slug} className="size-10 shrink-0 rounded-lg bg-brand-50 p-0.5" />}{c.name}
           </Link>
         ))}
         {user && <button type="button" onClick={() => { onClose(); signOut(); }} className={cn(row, 'w-full text-left text-red-800')}><Icon name="logout" size={20} /> Logout</button>}

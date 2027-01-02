@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
     test: { environment: 'jsdom', globals: true, setupFiles: ['./tests/setup.js'], css: false },
     server: {
       port: 5173,
-      proxy: { '/api': { target: env.VITE_PROXY_TARGET || 'http://localhost:8080', changeOrigin: true } },
+      proxy: { '/api': { target: env.VITE_PROXY_TARGET || 'http://127.0.0.1:8000', changeOrigin: true } },
     },
   };
 });

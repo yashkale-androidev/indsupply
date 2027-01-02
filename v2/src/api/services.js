@@ -1,5 +1,6 @@
 // The full REST contract the frontend expects from your backend. See README.md for payload shapes.
-import { http } from './http.js';
+import { http, USE_MOCK, LIVE_CATALOG } from './http.js';
+import { liveAuth, arrayOf } from './liveApi.js';
 
 import {
   mapProduct,
@@ -7,10 +8,9 @@ import {
   mapCategories,
 } from './catalogAdapter.js';
 
-const LIVE_CATALOG =
-  import.meta.env.VITE_LIVE_CATALOG === 'true';
 
-export const authApi = {
+
+export const authApi = USE_MOCK ? {
   register: (b) => http.post('/auth/register', b),            // {name, company, mobile, email, password} -> {token, user}
   login: (b) => http.post('/auth/login', b),                  // {identifier, password} -> {token, user}
   requestOtp: (b) => http.post('/auth/otp/request', b),       // {identifier} -> {sent: true}
@@ -18,7 +18,7 @@ export const authApi = {
   forgotPassword: (b) => http.post('/auth/forgot-password', b),
   logout: () => http.post('/auth/logout'),
   me: () => http.get('/auth/me'),                             // -> user
-};
+} : liveAuth;
 
 
 export const categoryApi = {
@@ -32,7 +32,7 @@ export const categoryApi = {
       http.get('/products'),
     ]);
 
-    return mapCategories(categories, products);
+    return mapCategories(arrayOf(categories,'categories'), arrayOf(products,'products'));
   },
 };
 
@@ -51,9 +51,9 @@ export const productApi = {
       ]);
 
     return mapProductList(
-      products,
-      categories,
-      brands,
+      arrayOf(products,'products'),
+      arrayOf(categories,'categories'),
+      arrayOf(brands,'brands'),
       params
     );
   },
@@ -73,8 +73,8 @@ export const productApi = {
 
     return mapProduct(
       product,
-      categories,
-      brands
+      arrayOf(categories,'categories'),
+      arrayOf(brands,'brands')
     );
   },
 };

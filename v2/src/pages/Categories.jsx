@@ -15,7 +15,7 @@ export default function Categories() {
         {categories.map((c) => (
           <li key={c.slug}>
             <Link to={`/category/${c.slug}`} className="flex items-center gap-4 rounded-2xl border bg-white p-3 transition hover:-translate-y-0.5 hover:border-brand hover:shadow-soft sm:p-4">
-              <ProductArt art={c.art} category={c.slug} className="h-20 w-24 shrink-0 rounded-xl bg-brand-50 p-1" />
+              {c.imageUrl?<img src={c.imageUrl} alt={c.name} className="h-20 w-24 shrink-0 rounded-xl bg-brand-50 p-1 object-contain"/>:<ProductArt art={c.art} category={c.slug} className="h-20 w-24 shrink-0 rounded-xl bg-brand-50 p-1" />}
               <span className="min-w-0 flex-1"><b className="block">{c.name}</b><span className="text-sm text-muted">{c.description}</span>
                 {c.productCount != null && <span className="mt-1 block text-xs font-medium text-muted">{c.productCount} products</span>}</span>
               <Icon name="chevronRight" className="shrink-0 text-muted" />

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { USE_MOCK } from '../api/http.js';
 import { BUSINESS } from '../config.js';
 import { useCart } from '../context/AppContext.jsx';
 import { Icon } from '../components/icons.jsx';
@@ -8,6 +9,7 @@ import { money } from '../lib/format.js';
 import { useDocumentTitle } from '../lib/useDocumentTitle.js';
 
 export function SummaryRows({ summary }) {
+  if(!USE_MOCK)return <dl className="space-y-3 text-sm">{['Subtotal','GST','Delivery charges','Total amount'].map(k=><div className="flex justify-between" key={k}><dt>{k}</dt><dd>—</dd></div>)}</dl>;
   const pending = summary.gst == null; // guest carts: the server calculates GST and delivery after login
   const rows = [['Subtotal', summary.subtotal], ['GST (18%)', summary.gst], ['Delivery charges', summary.delivery]];
   return (
@@ -69,6 +71,7 @@ function CartRow({ item }) {
 export default function Cart() {
   useDocumentTitle('Your Cart');
   const { cart } = useCart();
+  if(!USE_MOCK)return <div className="mx-auto max-w-7xl px-4 py-8"><PageTitle>Your Cart</PageTitle><div className="grid gap-6 lg:grid-cols-[1fr_380px]"><Card><EmptyState art="box" title="Cart not connected" text="Product browsing is available. Cart and inventory APIs are pending." action={<Button as={Link} to="/products">Continue Shopping</Button>}/></Card><Card className="space-y-4 p-5"><h2 className="font-display text-lg font-semibold">Price details</h2><SummaryRows summary={cart.summary}/><Button disabled className="w-full">Proceed to Checkout</Button></Card></div></div>;
   if (!cart.items.length) return <EmptyState art="box" title="Your cart is empty" text="Add products to see them here." action={<Button as={Link} to="/products">Browse products</Button>} />;
   const blocked = cart.items.some((i) => i.qty > i.stock);
   const cta = cart.guest

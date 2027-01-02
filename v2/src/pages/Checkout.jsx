@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { USE_MOCK } from '../api/http.js';
 import { orderApi } from '../api/services.js';
 import { useAuth, useCart, useToast } from '../context/AppContext.jsx';
 import { Icon } from '../components/icons.jsx';
@@ -48,13 +49,14 @@ export default function Checkout() {
   const [method, setMethod] = useState(PAYMENT_METHODS[0].id);
   const [placing, setPlacing] = useState(false);
 
-  if (!cart.items.length && !placing) return <EmptyState title="Your cart is empty" text="Add products before checking out." action={<Button as={Link} to="/products">Browse products</Button>} />;
+  if (USE_MOCK && !cart.items.length && !placing) return <EmptyState title="Your cart is empty" text="Add products before checking out." action={<Button as={Link} to="/products">Browse products</Button>} />;
   const field = (name, label, extra = {}) => (
     <Field name={name} label={label} value={addr[name]} error={errors[name]} onChange={(e) => setAddr({ ...addr, [name]: e.target.value })} {...extra} />
   );
 
   const next = (e) => {
     e.preventDefault();
+    if(!USE_MOCK)return;
     const v = validate(addr);
     if (billingType === 'GST') {
       if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin.trim().toUpperCase())) v.gstin = 'Enter a valid 15-character GSTIN';
@@ -65,6 +67,7 @@ export default function Checkout() {
   };
 
   const place = async () => {
+    if(!USE_MOCK)return;
     setPlacing(true);
     let order;
     try {
@@ -88,6 +91,7 @@ export default function Checkout() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
       <PageTitle>Checkout</PageTitle>
+      {!USE_MOCK&&<p className="mb-4 rounded-lg bg-brand-50 p-3 text-sm">Checkout, address and payment APIs are not connected yet. No order or payment can be submitted.</p>}
       <Stepper step={step} />
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         {step === 1 ? (
@@ -105,7 +109,7 @@ export default function Checkout() {
               <div className="sm:col-span-2 mt-2 border-t pt-4"><h3 className="font-display font-semibold">Billing preference</h3><p className="mt-1 text-xs text-muted">GST applicable taxes are calculated according to the order; choose whether to include your GSTIN on the invoice.</p></div>
               <div className="sm:col-span-2 grid gap-3 sm:grid-cols-2"><label className={cn('rounded-xl border p-3 text-sm', billingType === 'GST' && 'border-brand bg-brand-50')}><input type="radio" name="billingType" checked={billingType === 'GST'} onChange={() => setBillingType('GST')} className="mr-2"/>GST billing</label><label className={cn('rounded-xl border p-3 text-sm', billingType === 'NON_GST' && 'border-brand bg-brand-50')}><input type="radio" name="billingType" checked={billingType === 'NON_GST'} onChange={() => setBillingType('NON_GST')} className="mr-2"/>Non-GST customer billing</label></div>
               {billingType === 'GST' && <><Field name="gstin" label="GSTIN" value={gstin} maxLength={15} onChange={(e) => setGstin(e.target.value.toUpperCase())} error={errors.gstin}/><Field name="gstLegalName" label="GST registered legal name" value={gstLegalName} error={errors.gstLegalName} onChange={(e) => setGstLegalName(e.target.value)}/></>}
-              <div className="sm:col-span-2"><Button type="submit" className="w-full sm:w-auto">Continue to review</Button></div>
+              <div className="sm:col-span-2"><Button disabled={!USE_MOCK} type="submit" className="w-full sm:w-auto">Continue to review</Button></div>
             </form>
           </Card>
         ) : (

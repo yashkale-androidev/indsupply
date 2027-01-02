@@ -1,3 +1,4 @@
+import { USE_MOCK } from '../../api/http.js';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../../api/services.js';
@@ -27,7 +28,7 @@ export default function Orders() {
   const [q, setQ] = useState('');
   const [pay, setPay] = useState('');
   const [dispatching, setDispatching] = useState(null);
-  const { data, loading, error, reload } = useLoad(() => adminApi.orders(), [], 30000);
+  const { data, loading, error, reload } = useLoad(() => USE_MOCK ? adminApi.orders() : Promise.resolve([]), [], USE_MOCK?30000:0);
 
   const orders = useMemo(() => [...(data || [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), [data]);
   const count = (s) => orders.filter((o) => !s || o.status === s).length;
@@ -43,7 +44,7 @@ export default function Orders() {
         {TABS.map(([k, label]) => (
           <button key={k} role="tab" type="button" aria-selected={status === k} onClick={() => setParams(k ? { status: k } : {})}
             className={cn('flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold', status === k ? 'border-navy bg-navy text-white' : 'bg-white hover:bg-brand-50')}>
-            {label}<span className={cn('rounded-full px-1.5 text-xs', status === k ? 'bg-white/20' : 'bg-brand-100')}>{count(k)}</span>
+            {label}<span className={cn('rounded-full px-1.5 text-xs', status === k ? 'bg-white/20' : 'bg-brand-100')}>{USE_MOCK?count(k):'—'}</span>
           </button>))}
       </div>
       <div className="mb-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px]">
@@ -51,7 +52,7 @@ export default function Orders() {
         <Field as="select" name="pay" aria-label="Payment" value={pay} onChange={(e) => setPay(e.target.value)}><option value="">All payments</option><option value="PENDING">Payment pending</option><option value="PAID">Paid</option></Field>
       </div>
 
-      {list.length === 0 ? <EmptyState title="No orders here" text="Try another status or clear the search." /> : (
+      {list.length === 0 ? <EmptyState title={USE_MOCK?"No orders here":"Orders not connected"} text={USE_MOCK?"Try another status or clear the search.":"Order management APIs are pending."} /> : (
         <ul className="space-y-3">
           {list.map((o) => (
             <li key={o.id} className={cn('rounded-2xl border bg-white p-4', o.status === 'PLACED' && 'border-brand')}>
