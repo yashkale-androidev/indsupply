@@ -124,20 +124,57 @@ from core.throttles import (
     PasswordResetVerifyThrottle,
     PasswordResetConfirmThrottle,
 )
+
+from core.services.product_image_service import (
+    delete_product_with_images,
+)
+
+from django.db.models import OuterRef, Subquery, Prefetch
+
+from core.models import ProductImages
+
+from core.serializers import (
+    ProductListWithImageSerializer,
+    ProductDetailWithImagesSerializer,
+)
+
+from core.services.catalog_image_service import (
+    delete_catalog_object,
+)
+
 # ==========================================
 # PRODUCT APIs
 # ==========================================
 
 class ProductListAPIView(generics.ListAPIView):
 
-    queryset = Products.objects.filter(is_active=True)
-    serializer_class = ProductSerializer
+    queryset = Products.objects.annotate(
+        primary_image_url=Subquery(
+            ProductImages.objects.filter(
+                product_id=OuterRef("pk"),
+                is_primary=True,
+            ).values("image_url")[:1]
+        )
+    )
+
+    serializer_class = ProductListWithImageSerializer
+
     permission_classes = [AllowAny]
 
 
 class ProductDetailAPIView(generics.RetrieveAPIView):
-    queryset = Products.objects.filter(is_active=True)
-    serializer_class = ProductSerializer
+
+    queryset = Products.objects.prefetch_related(
+        Prefetch(
+            "productimages_set",
+            queryset=ProductImages.objects.order_by(
+                "sort_order", "id"
+            ),
+        )
+    )
+
+    serializer_class = ProductDetailWithImagesSerializer
+
     permission_classes = [AllowAny]
 
 
@@ -157,6 +194,9 @@ class ProductDeleteAPIView(generics.DestroyAPIView):
     queryset = Products.objects.all()
     serializer_class = ProductSerializer
     permission_classes = [IsPlatformAdmin]
+    def perform_destroy(self, instance):
+
+     delete_product_with_images(instance.pk)
 
 
 # ==========================================
@@ -174,6 +214,12 @@ class CategoryDetailAPIView(generics.RetrieveAPIView):
     serializer_class = CategorySerializer
     permission_classes = [AllowAny]
 
+    def perform_destroy(self, instance):
+
+        delete_catalog_object(
+            "category",
+            instance.pk,
+        )
 
 class CategoryCreateAPIView(generics.CreateAPIView):
     queryset = Categories.objects.all()
@@ -225,6 +271,12 @@ class BrandDeleteAPIView(generics.DestroyAPIView):
     queryset = Brands.objects.all()
     serializer_class = BrandSerializer
     permission_classes = [IsPlatformAdmin]
+    def perform_destroy(self, instance):
+
+        delete_catalog_object(
+            "brand",
+            instance.pk,
+        )
 
 
 # ==========================================

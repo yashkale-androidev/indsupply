@@ -66,6 +66,18 @@ from core.session_views import (
     SecureTokenVerifyAPIView,
 )
 
+from core.image_views import (
+    ProductImageListCreateAPIView,
+    ProductImageDetailAPIView,
+    ProductImagePrimaryAPIView,
+    ProductImageReplaceAPIView,
+)
+
+from core.image_views import (
+    CategoryImageAPIView,
+    BrandLogoAPIView,
+)
+
 urlpatterns = [
 
     # ==========================================
@@ -229,6 +241,44 @@ path(
     "auth/me/",
     CurrentUserAPIView.as_view(),
     name="current-user",
+),
+
+# Product image APIs
+
+path(
+    "products/<int:product_id>/images/",
+    ProductImageListCreateAPIView.as_view(),
+    name="product-images",
+),
+
+path(
+    "products/<int:product_id>/images/<int:image_id>/",
+    ProductImageDetailAPIView.as_view(),
+    name="product-image-detail",
+),
+
+path(
+    "products/<int:product_id>/images/<int:image_id>/primary/",
+    ProductImagePrimaryAPIView.as_view(),
+    name="product-image-primary",
+),
+
+path(
+    "products/<int:product_id>/images/<int:image_id>/replace/",
+    ProductImageReplaceAPIView.as_view(),
+    name="product-image-replace",
+),
+
+path(
+    "categories/<int:pk>/image/",
+    CategoryImageAPIView.as_view(),
+    name="category-image",
+),
+
+path(
+    "brands/<int:pk>/logo/",
+    BrandLogoAPIView.as_view(),
+    name="brand-logo",
 ),
 
 ]

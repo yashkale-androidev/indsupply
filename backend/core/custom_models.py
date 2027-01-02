@@ -86,6 +86,12 @@ class Categories(models.Model):
     image_url = models.TextField(blank=True, null=True)
     is_active = models.BooleanField(blank=True, null=True)
     created_at = models.DateTimeField(blank=True, null=True)
+    cloudinary_public_id = models.CharField(
+    max_length=255,
+    blank=True,
+    null=True,
+    editable=False,
+)
 
     class Meta:
         managed = False
@@ -100,6 +106,12 @@ class Brands(models.Model):
     description = models.TextField(blank=True, null=True)
     is_active = models.BooleanField(blank=True, null=True)
     created_at = models.DateTimeField(blank=True, null=True)
+    cloudinary_public_id = models.CharField(
+    max_length=255,
+    blank=True,
+    null=True,
+    editable=False,
+)
 
     class Meta:
         managed = False
@@ -160,6 +172,12 @@ class ProductImages(models.Model):
     is_primary = models.BooleanField(blank=True, null=True)
     sort_order = models.IntegerField(blank=True, null=True)
     created_at = models.DateTimeField(blank=True, null=True)
+    cloudinary_public_id = models.CharField(
+    max_length=255,
+    blank=True,
+    null=True,
+    editable=False,
+)
 
     class Meta:
         managed = False

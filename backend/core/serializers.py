@@ -21,6 +21,7 @@ from rest_framework_simplejwt.serializers import (
 
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.utils import get_md5_hash_password
+from core.image_serializers import ProductImageSerializer
 
 from .models import (
     Products,
@@ -41,6 +42,8 @@ from core.services.session_service import (
     issue_session_tokens,
     validate_session,
 )
+
+
 
 User = get_user_model()
 class ProductSerializer(serializers.ModelSerializer):
@@ -92,17 +95,50 @@ class ProductSerializer(serializers.ModelSerializer):
         return value
 
 
-class CategorySerializer(serializers.ModelSerializer):
+class CatalogMetadataUpdateMixin:
+
+    def update(self, instance, validated_data):
+
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+
+        if validated_data:
+
+            instance.save(
+                update_fields=list(validated_data.keys())
+            )
+
+        instance.refresh_from_db()
+
+        return instance
+
+
+class CategorySerializer(
+    CatalogMetadataUpdateMixin,
+    serializers.ModelSerializer,
+):
+
     class Meta:
         model = Categories
         fields = "__all__"
+        read_only_fields = (
+            "image_url",
+            "cloudinary_public_id",
+        )
 
 
-class BrandSerializer(serializers.ModelSerializer):
+class BrandSerializer(
+    CatalogMetadataUpdateMixin,
+    serializers.ModelSerializer,
+):
+
     class Meta:
         model = Brands
         fields = "__all__"
-
+        read_only_fields = (
+            "logo_url",
+            "cloudinary_public_id",
+        )
 
 class SupplierSerializer(serializers.ModelSerializer):
     class Meta:
@@ -493,3 +529,31 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
             })
 
         return attrs
+
+
+class ProductListWithImageSerializer(ProductSerializer):
+
+    primary_image_url = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+    )
+
+
+class ProductDetailWithImagesSerializer(ProductSerializer):
+
+    primary_image_url = serializers.SerializerMethodField()
+
+    images = ProductImageSerializer(
+        source="productimages_set",
+        many=True,
+        read_only=True,
+    )
+
+    def get_primary_image_url(self, obj):
+
+        for image in obj.productimages_set.all():
+
+            if image.is_primary:
+                return image.image_url
+
+        return None

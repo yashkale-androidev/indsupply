@@ -453,3 +453,46 @@ class AuthSession(models.Model):
 
     def __str__(self):
         return f"{self.user_id} - {self.session_type}"
+
+
+class MediaCleanupTask(models.Model):
+
+    id = models.BigAutoField(primary_key=True)
+
+    public_id = models.CharField(
+        max_length=255,
+        unique=True,
+    )
+
+    attempts = models.PositiveIntegerField(default=0)
+
+    last_error = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    last_attempt_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    processed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "media_cleanup_tasks"
+
+        indexes = [
+            models.Index(
+                fields=["processed_at", "created_at"],
+                name="media_cleanup_pending_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return self.public_id

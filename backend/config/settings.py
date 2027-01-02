@@ -221,3 +221,16 @@ FRONTEND_URL = os.getenv(
     "FRONTEND_URL",
     "http://localhost:5175"
 ).rstrip("/")
+
+
+# Image upload configuration
+
+IMAGE_UPLOAD_MAX_BYTES = 5 * 1024 * 1024
+
+IMAGE_UPLOAD_MAX_PIXELS = 24_000_000
+
+IMAGE_OUTPUT_MAX_SIDE = 2400
+
+IMAGE_OUTPUT_QUALITY = 90
+
+PRODUCT_MAX_IMAGES = 10
