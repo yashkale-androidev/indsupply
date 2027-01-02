@@ -620,12 +620,12 @@ class CustomerLoginAPIView(APIView):
 
             with transaction.atomic():
 
-             user = authenticate_customer(
-                identifier=data["identifier"],
-                password=data["password"],
-            )
+                user = authenticate_customer(
+                    identifier=data["identifier"],
+                    password=data["password"],
+                )
 
-            tokens = generate_customer_tokens(user)
+                tokens = generate_customer_tokens(user)
 
         except InvalidCredentialsError:
 
@@ -633,7 +633,6 @@ class CustomerLoginAPIView(APIView):
                 {"detail": "Invalid credentials."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-
         profile = user.profile
 
         return Response(

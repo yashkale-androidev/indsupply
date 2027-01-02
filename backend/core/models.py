@@ -5,6 +5,8 @@ from django.conf import settings
 from django.core.validators import RegexValidator
 
 from .custom_models import *
+import uuid
+from django.utils import timezone
 
 
 # =====================================================
@@ -387,3 +389,67 @@ class PasswordResetToken(models.Model):
 
     def __str__(self):
         return f"{self.id} - User {self.user_id}"
+
+class AuthSession(models.Model):
+
+    class SessionType(models.TextChoices):
+        CUSTOMER = "customer", "Customer"
+        STAFF = "staff", "Staff"
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="auth_sessions",
+    )
+
+    session_type = models.CharField(
+        max_length=20,
+        choices=SessionType.choices,
+    )
+
+    refresh_jti = models.CharField(max_length=255)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    last_activity_at = models.DateTimeField(
+        default=timezone.now
+    )
+
+    expires_at = models.DateTimeField()
+
+    revoked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        db_table = "auth_sessions"
+
+        indexes = [
+            models.Index(
+                fields=["user", "revoked_at"],
+                name="auth_session_user_idx",
+            ),
+            models.Index(
+                fields=["expires_at"],
+                name="auth_session_expiry_idx",
+            ),
+        ]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    session_type__in=["customer", "staff"]
+                ),
+                name="auth_session_valid_type",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user_id} - {self.session_type}"

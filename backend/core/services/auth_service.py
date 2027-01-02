@@ -10,6 +10,7 @@ from core.models import UserProfile
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.db import transaction
 from django.contrib.auth.hashers import is_password_usable
+from core.services.session_service import issue_session_tokens
 
 User = get_user_model()
 
@@ -180,22 +181,12 @@ def generate_customer_tokens(user):
     profile = getattr(user, "profile", None)
 
     if profile is None:
-        raise InvalidCredentialsError(
-            "Invalid credentials."
-        )
+        raise InvalidCredentialsError("Invalid credentials.")
 
     if not is_customer_login_eligible(user, profile):
-        raise InvalidCredentialsError(
-            "Invalid credentials."
-        )
+        raise InvalidCredentialsError("Invalid credentials.")
 
-    refresh = RefreshToken.for_user(user)
-
-    return {
-        "access": str(refresh.access_token),
-        "refresh": str(refresh),
-    }
-
+    return issue_session_tokens(user)
 # ==================================================
 # STAFF PASSWORD AUTHENTICATION
 # ==================================================
