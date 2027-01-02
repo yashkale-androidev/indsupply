@@ -81,3 +81,15 @@ class LoginOTPRequestThrottle(LoginIPThrottle):
 class LoginOTPVerifyThrottle(LoginIPThrottle):
 
     scope = "login_otp_verify"
+
+class PasswordResetRequestThrottle(LoginIPThrottle):
+
+    scope = "password_reset_request"
+
+class PasswordResetVerifyThrottle(LoginIPThrottle):
+
+    scope = "password_reset_verify"
+
+class PasswordResetConfirmThrottle(LoginIPThrottle):
+
+    scope = "password_reset_confirm"

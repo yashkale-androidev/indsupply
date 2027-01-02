@@ -114,7 +114,16 @@ def create_otp_challenge(user, mobile_number, purpose):
                 "Account is not eligible for registration verification."
             )
     # Login-specific account eligibility
-    if purpose == OTPChallenge.Purpose.LOGIN:
+        # Login and password reset eligibility
+    if purpose in (
+        OTPChallenge.Purpose.LOGIN,
+        OTPChallenge.Purpose.PASSWORD_RESET,
+    ):
+
+        if not is_customer_login_eligible(user, profile):
+            raise InvalidCredentialsError(
+                "Invalid credentials."
+            )
 
         if not is_customer_login_eligible(user, profile):
             raise InvalidCredentialsError(

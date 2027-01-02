@@ -307,3 +307,83 @@ class EmailVerificationToken(models.Model):
 
     def __str__(self):
         return f"{self.id} - User {self.user_id}"
+
+class PasswordResetToken(models.Model):
+
+    id = models.UUIDField(
+        primary_key=True,
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="password_reset_tokens",
+    )
+
+    mobile_number = models.CharField(max_length=16)
+
+    token_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        editable=False,
+    )
+
+    password_fingerprint = models.CharField(
+        max_length=64,
+        editable=False,
+    )
+
+    expires_at = models.DateTimeField()
+
+    consumed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    invalidated_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    class Meta:
+
+        managed = True
+
+        db_table = "password_reset_tokens"
+
+        indexes = [
+            models.Index(
+                fields=["user", "-created_at"],
+                name="pwd_reset_user_idx",
+            ),
+            models.Index(
+                fields=["expires_at"],
+                name="pwd_reset_expiry_idx",
+            ),
+        ]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    expires_at__gt=models.F("created_at")
+                ),
+                name="pwd_reset_valid_expiry",
+            ),
+            models.UniqueConstraint(
+                fields=["user"],
+                condition=models.Q(
+                    consumed_at__isnull=True,
+                    invalidated_at__isnull=True,
+                ),
+                name="pwd_reset_one_open_token",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.id} - User {self.user_id}"

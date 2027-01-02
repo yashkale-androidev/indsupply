@@ -162,6 +162,9 @@ REST_FRAMEWORK = {
     'login_account': '5/min',
     'login_otp_request': '5/min',
     'login_otp_verify': '10/min',
+    'password_reset_request': '5/min',
+    'password_reset_verify': '10/min',
+    'password_reset_confirm': '5/min',
 },
 
 'NUM_PROXIES': 0,

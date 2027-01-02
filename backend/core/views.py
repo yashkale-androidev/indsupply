@@ -102,6 +102,28 @@ from core.throttles import (
     LoginOTPRequestThrottle,
     LoginOTPVerifyThrottle,
 )
+
+from django.core.exceptions import (
+    ValidationError as DjangoValidationError,
+)
+
+from core.serializers import (
+    PasswordResetRequestSerializer,
+    PasswordResetVerifySerializer,
+    PasswordResetConfirmSerializer,
+)
+
+from core.services.password_reset_service import (
+    request_password_reset_otp,
+    verify_password_reset_otp,
+    confirm_password_reset,
+)
+
+from core.throttles import (
+    PasswordResetRequestThrottle,
+    PasswordResetVerifyThrottle,
+    PasswordResetConfirmThrottle,
+)
 # ==========================================
 # PRODUCT APIs
 # ==========================================
@@ -721,6 +743,131 @@ class LoginOTPVerifyAPIView(APIView):
             {
                 "message": "Login successful.",
                 **result,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+class PasswordResetRequestAPIView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PasswordResetRequestThrottle]
+
+    def post(self, request):
+
+        serializer = PasswordResetRequestSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        try:
+
+            challenge_id = request_password_reset_otp(
+                **serializer.validated_data
+            )
+
+        except InvalidCredentialsError:
+
+            return Response(
+                {"message": "Invalid mobile number."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "message": (
+                    "If your account is eligible, "
+                    "an OTP will be sent."
+                ),
+                "challenge_id": str(challenge_id),
+                "expires_in": 300,
+                "resend_after": 60,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+class PasswordResetVerifyAPIView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PasswordResetVerifyThrottle]
+
+    def post(self, request):
+
+        serializer = PasswordResetVerifySerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        reset_token = verify_password_reset_otp(
+            **serializer.validated_data
+        )
+
+        if reset_token is None:
+
+            return Response(
+                {"message": "Invalid or expired OTP."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "message": "OTP verified successfully.",
+                "reset_token": reset_token,
+                "expires_in": 600,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+class PasswordResetConfirmAPIView(APIView):
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PasswordResetConfirmThrottle]
+
+    def post(self, request):
+
+        serializer = PasswordResetConfirmSerializer(
+            data=request.data
+        )
+
+        serializer.is_valid(raise_exception=True)
+
+        try:
+
+            success = confirm_password_reset(
+                reset_token=serializer.validated_data[
+                    "reset_token"
+                ],
+                new_password=serializer.validated_data[
+                    "new_password"
+                ],
+            )
+
+        except DjangoValidationError as exc:
+
+            return Response(
+                {"new_password": exc.messages},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not success:
+
+            return Response(
+                {
+                    "message": (
+                        "Invalid or expired password reset token."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "message": "Password reset successfully.",
+                "login_required": True,
             },
             status=status.HTTP_200_OK,
         )

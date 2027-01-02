@@ -482,3 +482,47 @@ class LoginOTPVerifySerializer(LoginOTPRequestSerializer):
         write_only=True,
         trim_whitespace=False,
     )
+
+class PasswordResetRequestSerializer(
+    LoginOTPRequestSerializer
+):
+    pass
+
+class PasswordResetVerifySerializer(
+    LoginOTPVerifySerializer
+):
+    pass
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+
+    reset_token = serializers.RegexField(
+        regex=r"\A[A-Za-z0-9_-]{43}\Z",
+        min_length=43,
+        max_length=43,
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    new_password = serializers.CharField(
+        min_length=8,
+        max_length=128,
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    confirm_password = serializers.CharField(
+        min_length=8,
+        max_length=128,
+        write_only=True,
+        trim_whitespace=False,
+    )
+
+    def validate(self, attrs):
+
+        if attrs["new_password"] != attrs["confirm_password"]:
+
+            raise serializers.ValidationError({
+                "confirm_password": "Passwords do not match."
+            })
+
+        return attrs
