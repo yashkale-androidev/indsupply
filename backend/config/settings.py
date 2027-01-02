@@ -150,8 +150,7 @@ CORS_ALLOWED_ORIGINS = [
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
-        'rest_framework.authentication.SessionAuthentication',
+        'core.authentication.SessionJWTAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
@@ -189,6 +188,22 @@ SIMPLE_JWT = {
 
     'CHECK_REVOKE_TOKEN': True,
 }
+
+# Authentication session policies
+
+AUTH_SESSION_POLICY = {
+    "customer": {
+        "idle_timeout": timedelta(days=7),
+        "maximum_lifetime": timedelta(days=30),
+    },
+    "staff": {
+        "idle_timeout": timedelta(minutes=30),
+        "maximum_lifetime": timedelta(hours=24),
+    },
+}
+
+AUTH_SESSION_ACTIVITY_INTERVAL = timedelta(seconds=60)
+
 # SMS Gateway Configuration
 SMS_PROVIDER = os.getenv("SMS_PROVIDER", "disabled")
 

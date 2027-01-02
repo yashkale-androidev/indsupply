@@ -1,6 +1,7 @@
 from django.urls import path
 from core.views import RegistrationOTPVerifyAPIView
 from core.views import SecureTokenRefreshAPIView
+from core.session_views import SecureTokenVerifyAPIView
 
 from rest_framework_simplejwt.views import (
     TokenVerifyView,
@@ -57,13 +58,22 @@ from core.views import (
     PasswordResetConfirmAPIView,
 )
 
+from core.session_views import (
+    LogoutAPIView,
+    LogoutAllAPIView,
+    SessionActivityAPIView,
+    CurrentUserAPIView,
+    SecureTokenVerifyAPIView,
+)
+
 urlpatterns = [
 
     # ==========================================
     # Authentication APIs
     # ==========================================
 
-    path('auth/verify/', TokenVerifyView.as_view(), name='token_verify'),
+    path('auth/verify/', SecureTokenVerifyAPIView.as_view(), name='token_verify'),
+    
 
 
     # ==========================================
@@ -190,4 +200,35 @@ path(
     PasswordResetConfirmAPIView.as_view(),
     name='password-reset-confirm',
 ),
+
+path(
+    "auth/verify/",
+    SecureTokenVerifyAPIView.as_view(),
+    name="token_verify",
+),
+
+path(
+    "auth/logout/",
+    LogoutAPIView.as_view(),
+    name="logout",
+),
+
+path(
+    "auth/logout-all/",
+    LogoutAllAPIView.as_view(),
+    name="logout-all",
+),
+
+path(
+    "auth/session/activity/",
+    SessionActivityAPIView.as_view(),
+    name="session-activity",
+),
+
+path(
+    "auth/me/",
+    CurrentUserAPIView.as_view(),
+    name="current-user",
+),
+
 ]

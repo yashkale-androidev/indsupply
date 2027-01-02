@@ -11,6 +11,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from django.utils import timezone
+from core.services.session_service import revoke_sessions
 
 from core.models import (
     UserProfile,
@@ -210,7 +211,6 @@ def verify_password_reset_otp(
 # ==================================================
 # CONFIRM PASSWORD RESET
 # ==================================================
-
 @transaction.atomic
 def confirm_password_reset(
     reset_token,
@@ -287,6 +287,9 @@ def confirm_password_reset(
     user.set_password(new_password)
 
     user.save(update_fields=["password"])
+
+    # Revoke all existing user sessions
+    revoke_sessions(user_id=user.pk)
 
     # Consume the current reset token
     token.consumed_at = now
